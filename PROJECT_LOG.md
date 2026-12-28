@@ -19,3 +19,7 @@ Renamed the project from Gagcard to Tapgift: repository (codenexus/tapgift), pac
 ## 2026-12-27
 
 Redesigned the interface with one hand-written stylesheet (`src/styles.js`): design tokens, light and dark mode, mobile first, system fonts and inline SVG only, so the strict Content-Security-Policy is unchanged. New admin layout (top bar, card list with status badges, sectioned card editor, confirm before clearing a gift) and a redesigned recipient page. Added optional variables `SITE_NAME`, `ACCENT_COLOR` and `RECIPIENT_TITLE`. The old recipient headline is no longer the default; set `RECIPIENT_TITLE` to keep a custom one. Verified in headless Chromium under the real CSP: no violations, copy button and clear confirmation work. Screenshots in the README are still to do.
+
+## 2026-12-27
+
+Production deploys now run from GitHub: the Worker is connected to `codenexus/tapgift` (Workers Builds, production branch `main`, preview builds off), so merging a PR redeploys. The build variables `WORKER_NAME=gagcard` and `D1_DATABASE_NAME=gagcard` keep the existing Worker and D1 names; `TAPGIFT_ADMIN_AUTH=password` selects password login. First Git-triggered deploy (PR #4, the redesign) verified live: the admin realm changed to "Tapgift admin" and the strict Content-Security-Policy is unchanged. README rewritten around a password-first quick start with Access as an upgrade, plus screenshots made from dummy data.

@@ -1,35 +1,62 @@
 # Tapgift
 
-A reusable 3D-printed gift card with a permanent QR code. Load a digital gift, put the card in a puzzle box, and let the recipient scan it when they get the joke. One Cloudflare Worker, one D1 database, and Cloudflare Access.
+A reusable 3D-printed gift card with a permanent QR code. Load a digital gift, put the card in a puzzle box or a greeting card, and let the recipient scan it to reveal the gift. One Cloudflare Worker, one D1 database, no analytics, and no external scripts or fonts.
 
-## Deploy with Cloudflare's Git integration
+<p align="center">
+  <img src="docs/screenshots/recipient.png" alt="Recipient page showing a gift card with a copy button for the code and PIN" width="240">
+  <img src="docs/screenshots/admin-list.png" alt="Admin list of physical cards with Active, Inactive and Empty badges" width="400">
+</p>
+<p align="center">
+  <img src="docs/screenshots/admin-card.png" alt="Admin card editor with gift details and card status actions" width="500">
+</p>
 
-Use the Cloudflare account that owns your chosen domain. The Git integration builds and deploys from the connected GitHub repository.
+## Quick start
 
-1. In the Cloudflare dashboard, create a D1 database named `tapgift`. Open its console and run [the initial schema](migrations/0001_cards.sql). Keep the database ID for the build settings.
-2. In Cloudflare One, create one self-hosted Access application for both `gift.example.com/admin` and `gift.example.com/admin/*`, substituting your permanent hostname. Allow your administrator identity and use MFA through your login provider.
-3. In Workers & Pages, connect your GitHub repository to a Worker named `tapgift`. Choose `main` as the production branch, turn off preview builds, and use these settings.
+You need a Cloudflare account, a domain in that account, and your own GitHub copy of this repository (fork it or use it as a template). This path deploys from GitHub, so every merge to `main` redeploys. It protects the admin with a password. To use single sign-on instead, see [Use Cloudflare Access instead](#use-cloudflare-access-instead).
+
+1. **Create the database.** In the Cloudflare dashboard, create a D1 database named `tapgift`. Open its console and run the SQL in [migrations/0001_cards.sql](migrations/0001_cards.sql). Copy the database ID.
+2. **Connect the repository.** In Workers & Pages, create a Worker named `tapgift` from your GitHub repository (or connect it under the Worker's Settings, then Builds). Use `main` as the production branch and turn off preview builds. Set:
 
    | Setting | Value |
    |---|---|
    | Build command | `npm run configure:build` |
    | Deploy command | `npm run deploy -- --config wrangler.build.jsonc` |
-   | Build variable `PUBLIC_ORIGIN` | Permanent HTTPS origin without a trailing slash |
-   | Build variable `D1_DATABASE_ID` | ID of the new database |
-   | Build variable `ACCESS_ISSUER` | HTTPS Access team origin without a trailing slash |
-   | Build variable `ACCESS_AUD` | Access application audience |
-| Build variable `WORKER_NAME` (optional) | Worker name, if you did not name it `tapgift` |
-| Build variable `D1_DATABASE_NAME` (optional) | D1 database name, if you did not name it `tapgift` |
-| Build variables `SITE_NAME`, `ACCENT_COLOR`, `RECIPIENT_TITLE` (optional) | Look and feel, see [Customize the look](#customize-the-look) |
 
-4. In the Worker runtime settings, add `GIFT_KEY` as a **secret**. Use a 32-byte base64 key generated locally with `openssl rand -base64 32` and keep a copy in your password manager.
-5. Bypass custom Cloudflare cache rules for the gift hostname and exclude it from analytics exports or request logs that collect full URLs. Verify sign-in and gift reveal with dummy data before loading a real gift.
+   Add these build variables (none are secret):
 
-If Access is unavailable, set the build variable `TAPGIFT_ADMIN_AUTH=password` and skip the Access application and its two build variables. Add a Worker runtime secret named `ADMIN_PASSWORD` using a random value from `openssl rand -hex 32`. The browser prompts for the username `admin` and that password over HTTPS. Remove the runtime secret when switching back to Access.
+   | Build variable | Value |
+   |---|---|
+   | `PUBLIC_ORIGIN` | Your permanent HTTPS origin without a trailing slash, for example `https://gift.example.com` |
+   | `D1_DATABASE_ID` | The database ID from step 1 |
+   | `TAPGIFT_ADMIN_AUTH` | `password` |
 
-## Deploy manually
+3. **Deploy once.** Push a commit to `main`, or retry the build in the dashboard. The first deploy creates the Worker and attaches your hostname.
+4. **Add two secrets.** In the Worker's runtime settings, add these as **secrets** (not plain variables):
+   - `GIFT_KEY`: a 32-byte base64 key from `openssl rand -base64 32`. Keep a copy in your password manager. Losing it makes saved gifts unreadable.
+   - `ADMIN_PASSWORD`: a random value from `openssl rand -hex 32`. Keep a copy too.
+5. **Check it.** Open `/admin` on your hostname. The browser asks for the username `admin` and your password over HTTPS. Create a card, load a dummy gift, activate it and scan the QR code on your phone before using a real gift.
+6. **Tidy up.** Bypass custom Cloudflare cache rules for the gift hostname and exclude it from analytics exports or request logs that collect full URLs. The app sets no-store headers and uses no analytics.
 
-Use Node.js 24 or later, a Cloudflare account and a domain in that account. Choose the final HTTPS hostname before making any cards.
+After setup, change anything by opening a pull request and merging it to `main`. Cloudflare builds and deploys it.
+
+### Optional build variables
+
+| Build variable | Effect |
+|---|---|
+| `WORKER_NAME`, `D1_DATABASE_NAME` | Use these if you named the Worker or database something other than `tapgift`. |
+| `SITE_NAME`, `ACCENT_COLOR`, `RECIPIENT_TITLE` | Look and feel. See [Customize the look](#customize-the-look). |
+
+## Use Cloudflare Access instead
+
+Access gives you single sign-on with MFA and no shared password.
+
+1. In Cloudflare One, create one self-hosted Access application for both `gift.example.com/admin` and `gift.example.com/admin/*`, substituting your hostname. Allow only your administrator identity and use MFA through your login provider.
+2. Replace the `TAPGIFT_ADMIN_AUTH` build variable with two others: `ACCESS_ISSUER` (your HTTPS Access team origin without a trailing slash) and `ACCESS_AUD` (the application audience).
+3. Remove the `ADMIN_PASSWORD` secret from the Worker. The Worker verifies the signed Access assertion on each admin request.
+
+## Deploy manually (without Git integration)
+
+Prefer to deploy from your own machine? Use Node.js 24 or later, a Cloudflare account and a domain in that account. Choose the final HTTPS hostname before making any cards.
 
 1. Clone the repository and run `npm install`.
 2. Run `npx wrangler whoami` to verify the intended Cloudflare account. Run `npx wrangler d1 create tapgift` in that account.
