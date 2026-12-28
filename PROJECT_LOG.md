@@ -51,3 +51,7 @@ Added occasion themes (Christmas, Birthday, Valentine's Day, Halloween, New Year
 ## 2026-12-28
 
 Moved the occasion theme choice out of the gift form into its own **Occasion theme** section on each card page, with a visual picker (Classic plus eight themes). It posts `action=theme`, saves on its own, does not need the revision and never deactivates the card or changes the gift, which fixes the earlier design where changing the look meant re-saving (and deactivating) the card. Settings keeps only the preview gallery, reworded to say the theme is set per card. The theme action still needs admin sign-in and the same-origin check (tested). Test rewritten; mutation check confirms it fails if the theme action is disabled.
+
+## 2026-12-28
+
+Added a light/dark toggle to every page: it starts on the system theme, one click switches to the opposite, and the choice is stored in `localStorage` and wins over later system changes (two states, not three). A nonce'd script in `<head>` applies the saved choice before the stylesheet, so there is no flash; without JavaScript the button stays hidden. Dark tokens are now shared by the media query and a `data-theme` override. Settings is now a cog icon in the admin top bar (with an accessible label and current-page state) beside the toggle. Checked in headless Chromium under the strict CSP: system light, click to dark, reload keeps it, an OS change does not override it, click back to light, recipient page from a dark OS. No CSP violations. Not tested on a real phone.

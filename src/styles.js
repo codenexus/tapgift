@@ -23,12 +23,19 @@ export const styles = `
   --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
 }
-@media (prefers-color-scheme:dark){:root{
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
   --bg:#131312;--surface:#1d1c1a;--surface-2:#272624;--text:#f1efea;--muted:#a5a199;--border:#3a3835;
   --danger:#f97066;--danger-bg:#2b1412;--ok:#47cd89;--ok-bg:#10231a;--warn:#fdb022;--warn-bg:#2a2010;
   --shadow:0 1px 2px rgb(0 0 0/.4);
   --accent-text:color-mix(in srgb,var(--accent) 65%,#fff);
 }}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;
+  --bg:#131312;--surface:#1d1c1a;--surface-2:#272624;--text:#f1efea;--muted:#a5a199;--border:#3a3835;
+  --danger:#f97066;--danger-bg:#2b1412;--ok:#47cd89;--ok-bg:#10231a;--warn:#fdb022;--warn-bg:#2a2010;
+  --shadow:0 1px 2px rgb(0 0 0/.4);
+  --accent-text:color-mix(in srgb,var(--accent) 65%,#fff);
+}
 
 /* Base */
 *,*::before,*::after{box-sizing:border-box}
@@ -52,7 +59,7 @@ img{max-width:100%}
   background:var(--surface);border-bottom:1px solid var(--border)}
 .brand{display:inline-flex;align-items:center;gap:.55rem;font-weight:750;color:var(--text);text-decoration:none;letter-spacing:-.01em}
 .brand svg,.mark svg{width:1.5rem;height:1.5rem;color:var(--accent-text);flex:none}
-.nav{display:flex;gap:.25rem}
+.nav{display:flex;gap:.25rem;margin-right:auto;margin-left:.75rem}
 .nav a{padding:.4rem .75rem;border-radius:var(--radius-sm);color:var(--muted);font-weight:600;font-size:.9rem;text-decoration:none}
 .nav a:hover{background:var(--surface-2);color:var(--text)}
 .nav a[aria-current=page]{background:var(--surface-2);color:var(--text)}
@@ -163,6 +170,22 @@ ${occasions.map(o => `.oc-${o.id}{--oc:${o.accent};--oc-end:${o.end};--oc-ink:${
 .mark-art{width:4rem;height:4rem}
 .mark-art svg{width:2.15rem;height:2.15rem}
 .note-box{padding:.75rem 1rem;border-radius:var(--radius-sm);background:var(--surface-2);color:var(--muted);font-size:.9rem;text-align:center}
+
+/* Light/dark toggle: the sun shows while dark is active (click for light), the moon while light is active. */
+.theme-toggle{min-height:2.25rem;width:2.25rem;padding:0;background:transparent;color:var(--muted);border-color:var(--border);flex:none}
+.theme-toggle:hover{background:var(--surface-2);color:var(--text);filter:none}
+.theme-toggle svg{width:1.15rem;height:1.15rem}
+.theme-toggle[hidden]{display:none}
+.theme-toggle .i-sun{display:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .theme-toggle .i-sun{display:block}:root:not([data-theme=light]) .theme-toggle .i-moon{display:none}}
+:root[data-theme=dark] .theme-toggle .i-sun{display:block}
+:root[data-theme=dark] .theme-toggle .i-moon{display:none}
+.icon-link{display:inline-grid;place-items:center;width:2.25rem;height:2.25rem;border-radius:var(--radius-sm);color:var(--muted);border:1px solid var(--border)}
+.icon-link:hover{background:var(--surface-2);color:var(--text)}
+.icon-link[aria-current=page]{background:var(--surface-2);color:var(--text)}
+.icon-link svg{width:1.15rem;height:1.15rem}
+.top-actions{display:flex;align-items:center;gap:.75rem}
+.public-toggle{position:fixed;top:.75rem;right:.75rem;background:var(--surface)}
 
 /* Alerts */
 .alert-ok{background:var(--ok-bg)!important;color:var(--ok)!important;border-color:color-mix(in srgb,var(--ok) 40%,transparent)!important}
