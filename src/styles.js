@@ -7,6 +7,8 @@ export const presetColors = [
   ['Orange', '#c2410c'], ['Rose', '#be123c'], ['Purple', '#7e22ce'], ['Slate', '#475569'],
 ];
 
+import { occasions } from './templates.js';
+
 export const styles = `
 /* Tokens */
 :root{
@@ -93,12 +95,12 @@ img{max-width:100%}
 form{margin:0}
 .field{margin-bottom:1.1rem}
 label{display:block;font-weight:650;font-size:.95rem;margin-bottom:.3rem}
-input,textarea{display:block;width:100%;font:inherit;color:var(--text);background:var(--surface);
+input,textarea,select{display:block;width:100%;font:inherit;color:var(--text);background:var(--surface);
   border:1px solid var(--border);border-radius:var(--radius-sm);padding:.6rem .75rem;min-height:2.75rem}
 textarea{resize:vertical}
 input::placeholder,textarea::placeholder{color:color-mix(in srgb,var(--muted) 70%,transparent)}
-input:hover,textarea:hover{border-color:color-mix(in srgb,var(--muted) 55%,var(--border))}
-input:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:0;border-color:var(--accent-text)}
+input:hover,textarea:hover,select:hover{border-color:color-mix(in srgb,var(--muted) 55%,var(--border))}
+input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:0;border-color:var(--accent-text)}
 input[type=file]{padding:.45rem;min-height:0}
 .check{display:flex;align-items:center;gap:.55rem;font-weight:500}
 .check input{width:1.1rem;height:1.1rem;min-height:0;margin:0}
@@ -140,6 +142,20 @@ ${presetColors.map(([, hex], index) => `.sw-${index}{--dot:${hex}}`).join('')}
 .color-row input[type=color]{width:3.25rem;flex:none;padding:.2rem;cursor:pointer}
 .color-row .field{flex:1 1 9rem;margin:0}
 .reset{margin-top:1rem}
+
+/* Occasion themes */
+.occasions{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.9rem;margin-top:1rem}
+.occasion{display:flex;flex-direction:column;gap:.5rem;text-align:center}
+.occasion-art{display:grid;place-items:center;height:5.5rem;border-radius:var(--radius-sm);
+  background:linear-gradient(145deg,var(--oc),var(--oc-end));color:var(--oc-ink)}
+.occasion-art svg{width:3.1rem;height:3.1rem}
+.occasion strong{font-size:.95rem}
+${occasions.map(o => `.oc-${o.id}{--oc:${o.accent};--oc-end:${o.end};--oc-ink:${o.ink}}`).join('')}
+.ticket-deco{display:flex;justify-content:center;gap:.8rem;padding:.9rem 1rem 0;opacity:.3}
+.ticket-deco svg{width:1.05rem;height:1.05rem}
+.mark-art{width:4rem;height:4rem}
+.mark-art svg{width:2.15rem;height:2.15rem}
+.note-box{padding:.75rem 1rem;border-radius:var(--radius-sm);background:var(--surface-2);color:var(--muted);font-size:.9rem;text-align:center}
 
 /* Alerts */
 .alert-ok{background:var(--ok-bg)!important;color:var(--ok)!important;border-color:color-mix(in srgb,var(--ok) 40%,transparent)!important}

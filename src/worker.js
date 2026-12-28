@@ -1,8 +1,11 @@
 import {
-  adminCard, adminList, alertPage, fields, page, recipientGift, revealPrompt, settingsPage, statusBadge, themeFrom,
-  unavailablePage,
+  adminCard, adminList, alertPage, fields, page, previewPage, recipientGift, revealPrompt, settingsPage, statusBadge,
+  themeFrom, unavailablePage,
 } from './pages.js';
-import { deleteSetting, loadSettings, saveSetting } from './settings.js';
+import {
+  deleteSetting, loadCardOccasion, loadSettings, saveCardOccasion, saveSetting,
+} from './settings.js';
+import { occasionById } from './templates.js';
 import { qrSvg } from './qr.js';
 import { decryptGift, encryptGift, isAdmin, randomId } from './security.js';
 import { clearFailures, clientKey, failureState, recordFailure } from './throttle.js';
@@ -66,7 +69,8 @@ async function readGift(form, current) {
   return gift;
 }
 
-function createResponder(admin, theme) {
+function createResponder(admin, env, settings) {
+  let theme = themeFrom(env, settings);
   const nonce = randomId();
   const headers = {
     'Cache-Control': 'no-store, private',
@@ -78,7 +82,9 @@ function createResponder(admin, theme) {
   };
   let nav = false;
   return {
-    theme,
+    get theme() { return theme; },
+    // Only call this for a card that is active: a themed page for an inactive card would reveal that the link is real.
+    useOccasion(id) { theme = themeFrom(env, settings, id); },
     showNav() { nav = true; },
     html(title, body, status = 200, extraHeaders = {}, options = {}) {
       return new Response(page({ title, body, nonce, theme, admin, nav, ...options }), {
@@ -126,6 +132,14 @@ async function adminRoute(request, env, url, response) {
     return response.redirect(url.pathname.replace(/\/+$/, '') + url.search);
   }
   if (url.pathname === '/admin/settings') return settingsRoute(request, env, url, response);
+  const preview = /^\/admin\/preview\/([a-z0-9]+)$/.exec(url.pathname);
+  if (preview) {
+    if (request.method !== 'GET') return response.html('Method unavailable', '', 405);
+    const occasion = occasionById(preview[1]);
+    if (!occasion) return response.html('Page unavailable', '', 404);
+    response.useOccasion(occasion.id);
+    return response.html(response.theme.recipientTitle, previewPage(response.theme), 200, {}, { admin: false });
+  }
   const creating = url.pathname === '/admin';
   const match = adminPattern.exec(url.pathname);
   if (!creating && !match) return response.html('Page unavailable', '', 404);
@@ -144,7 +158,8 @@ async function adminRoute(request, env, url, response) {
     if (svg) return response.svg(publicUrl, svg.includes('invader') ? 'invader' : 'standard');
     const gift = card.gift && await decryptGift(card.gift, id, env.GIFT_KEY);
     const previews = { standard: qrSvg(publicUrl), invader: qrSvg(publicUrl, 'invader') };
-    return response.html(card.label, adminCard(card, gift, publicUrl, previews), 200, {}, {
+    const occasion = await loadCardOccasion(db, id);
+    return response.html(card.label, adminCard(card, gift, publicUrl, previews, occasion), 200, {}, {
       back: { href: '/admin', label: 'All cards' }, badge: statusBadge(card, Boolean(gift)),
     });
   }
@@ -163,9 +178,12 @@ async function adminRoute(request, env, url, response) {
   if (!card) return response.html('Card unavailable', '', 404);
   if (String(card.revision) !== form.get('revision')) return outdated(response, id);
 
+  const action = form.get('action');
+  const occasion = form.has('theme') ? textField(form, 'theme', 40) : undefined;
+  if (occasion && !occasionById(occasion)) throw new InputError('Choose an occasion from the list.');
   let payload = card.gift;
   let active = 0;
-  switch (form.get('action')) {
+  switch (action) {
     case 'save': {
       const current = card.gift && await decryptGift(card.gift, id, env.GIFT_KEY);
       payload = await encryptGift(await readGift(form, current), id, env.GIFT_KEY);
@@ -187,7 +205,10 @@ async function adminRoute(request, env, url, response) {
   const result = await db.prepare(
     'UPDATE cards SET gift = ?, active = ?, revision = revision + 1 WHERE id = ? AND revision = ?',
   ).bind(payload, active, id, card.revision).run();
-  return result.meta.changes ? response.redirect('/admin/' + id) : outdated(response, id);
+  if (!result.meta.changes) return outdated(response, id);
+  if (action === 'clear') await saveCardOccasion(db, id, '');
+  else if (action === 'save' && occasion !== undefined) await saveCardOccasion(db, id, occasion);
+  return response.redirect('/admin/' + id);
 }
 
 async function settingsRoute(request, env, url, response) {
@@ -221,13 +242,15 @@ async function recipientRoute(request, env, id, response) {
   if (request.method === 'GET') {
     const card = await env.DB.prepare('SELECT 1 FROM cards WHERE id = ? AND active = 1').bind(id).first();
     if (!card) return unavailable(response);
-    return response.html(response.theme.recipientTitle, revealPrompt());
+    response.useOccasion(await loadCardOccasion(env.DB, id));
+    return response.html(response.theme.recipientTitle, revealPrompt(response.theme));
   }
   if (request.method !== 'POST') return response.html('Method unavailable', '', 405);
   const card = await env.DB.prepare('SELECT gift FROM cards WHERE id = ? AND active = 1').bind(id).first();
   if (!card) return unavailable(response);
   const gift = await decryptGift(card.gift, id, env.GIFT_KEY);
-  return response.html(response.theme.recipientTitle, recipientGift(gift));
+  response.useOccasion(await loadCardOccasion(env.DB, id));
+  return response.html(response.theme.recipientTitle, recipientGift(gift, response.theme));
 }
 
 function unavailable(response) {
@@ -238,7 +261,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const admin = url.pathname === '/admin' || url.pathname.startsWith('/admin/');
-    const response = createResponder(admin, themeFrom(env, await loadSettings(env.DB)));
+    const response = createResponder(admin, env, await loadSettings(env.DB));
     if (url.origin !== env.PUBLIC_ORIGIN || url.protocol !== 'https:') return unavailable(response);
     try {
       if (admin) return await adminRoute(request, env, url, response);

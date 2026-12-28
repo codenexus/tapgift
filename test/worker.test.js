@@ -365,3 +365,118 @@ test('light accent colors get a lighter gradient end, and settings storage failu
   assert.equal(response.status, 503);
   assert.match(await response.text(), /--accent:#5b5bd6;/);
 });
+
+test('occasion theme data is valid, readable and drawable', async () => {
+  const { occasions, spriteSvg } = await import('../src/templates.js');
+  const { contrast, inkFor, isColor } = await import('../src/color.js');
+  assert.ok(occasions.length >= 8);
+  assert.equal(new Set(occasions.map(item => item.id)).size, occasions.length, 'ids are unique');
+  for (const item of occasions) {
+    assert.match(item.id, /^[a-z0-9]+$/);
+    assert.ok(item.name && item.headline && item.prompt, item.id);
+    assert.ok(isColor(item.accent) && isColor(item.end), item.id);
+    assert.ok(contrast(item.accent, inkFor(item.accent)) >= 4.5, `${item.id}: button text on the accent`);
+    assert.ok(contrast(item.end, inkFor(item.accent)) >= 3, `${item.id}: large gift card text at the end of the gradient`);
+    const width = item.sprite[0].length;
+    assert.ok(item.sprite.every(row => row.length === width && /^[#.]+$/.test(row)), `${item.id}: sprite rows match`);
+    assert.ok(item.sprite.some(row => row.includes('#')) && width <= 17 && item.sprite.length <= 17, item.id);
+    const svg = spriteSvg(item.sprite);
+    assert.match(svg, new RegExp(`viewBox="0 0 ${width} ${item.sprite.length}"`));
+    assert.doesNotMatch(svg, /\sstyle=|<script|href=/, 'inline SVG that the CSP allows');
+  }
+});
+
+test('a card’s occasion theme shows to its recipient only while the card is active, and clearing removes it', async t => {
+  const origin = 'https://gift.example.test';
+  const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  database.exec(readFileSync(new URL('../migrations/0001_cards.sql', import.meta.url), 'utf8'));
+  const env = { PUBLIC_ORIGIN: origin, ADMIN_PASSWORD: password, GIFT_KEY: crypto.getRandomValues(new Uint8Array(32)).toBase64(), DB: d1(database) };
+  const auth = { Authorization: 'Basic ' + btoa('admin:' + password) };
+  const call = (path, { form, signedIn = true, method } = {}) => worker.fetch(new Request(origin + path, {
+    redirect: 'manual', method: method || (form ? 'POST' : 'GET'),
+    headers: { ...(signedIn ? auth : {}), ...(form ? { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+    body: form ? new URLSearchParams(form) : undefined,
+  }), env);
+  const newCard = async label => (await call('/admin', { form: { label } })).headers.get('Location');
+  const gift = (code, extra) => ({ retailer: 'Example', value: '$10 USD', code, pin: '', url: 'https://example.com/', message: '', ...extra });
+  const themeRows = () => database.prepare("SELECT key, value FROM settings WHERE key LIKE 'theme:%'").all();
+
+  const a = await newCard('A');
+  const b = await newCard('B');
+  const idA = a.split('/').pop();
+  const idB = b.split('/').pop();
+
+  // Unknown occasions are refused; known ones are saved with the gift.
+  assert.equal((await call(a, { form: { ...gift('CODE-A', { theme: 'nope' }), action: 'save', revision: '0' } })).status, 400);
+  assert.equal((await call(a, { form: { ...gift('CODE-A', { theme: 'christmas' }), action: 'save', revision: '0' } })).status, 303);
+  assert.match(await (await call(a)).text(), /<option value="christmas" selected>Christmas<\/option>/);
+
+  // While the card is inactive its link looks exactly like an unknown one: no themed colors, so nothing leaks.
+  const unknown = await (await call('/g/' + 'Z'.repeat(22), { signedIn: false })).text();
+  const inactive = await call('/g/' + idA, { signedIn: false });
+  assert.equal(inactive.status, 404);
+  assert.equal((await inactive.text()).replace(/nonce="[^"]*"/g, ''), unknown.replace(/nonce="[^"]*"/g, ''));
+
+  // Active: the themed prompt before the reveal, then the themed gift.
+  assert.equal((await call(a, { form: { action: 'activate', revision: '1' } })).status, 303);
+  const prompt = await (await call('/g/' + idA, { signedIn: false })).text();
+  assert.match(prompt, /Merry Christmas!/);
+  assert.match(prompt, /Tap the button to open your present\./);
+  assert.match(prompt, /--accent:#b91c1c;/);
+  assert.match(prompt, /class="mark mark-art"/);
+  const revealed = await (await call('/g/' + idA, { signedIn: false, method: 'POST', form: {} })).text();
+  assert.match(revealed, /CODE-A/);
+  assert.match(revealed, /class="ticket-deco"/);
+  assert.doesNotMatch(prompt + revealed, /\sstyle="/, 'no inline style attributes (the policy forbids them)');
+
+  // A card without a theme is untouched, and saving without a theme field keeps the existing choice.
+  assert.equal((await call(b, { form: { ...gift('CODE-B'), action: 'save', revision: '0' } })).status, 303);
+  assert.equal((await call(b, { form: { action: 'activate', revision: '1' } })).status, 303);
+  const plain = await (await call('/g/' + idB, { signedIn: false })).text();
+  assert.match(plain, /You have a gift/);
+  assert.match(plain, /--accent:#5b5bd6;/);
+  assert.doesNotMatch(plain, /class="ticket-deco"|class="mark mark-art"/);
+  assert.equal((await call(a, { form: { ...gift('CODE-A'), action: 'save', revision: '2' } })).status, 303);
+  assert.deepEqual(themeRows().map(row => row.value), ['christmas']);
+
+  // Switching to another occasion, then back to Classic (empty choice).
+  assert.equal((await call(a, { form: { ...gift('CODE-A', { theme: 'birthday' }), action: 'save', revision: '3' } })).status, 303);
+  assert.equal((await call(a, { form: { action: 'activate', revision: '4' } })).status, 303);
+  assert.match(await (await call('/g/' + idA, { signedIn: false })).text(), /Happy Birthday!/);
+  assert.equal((await call(a, { form: { ...gift('CODE-A', { theme: '' }), action: 'save', revision: '5' } })).status, 303);
+  assert.deepEqual(themeRows(), []);
+
+  // Clearing a card removes its theme along with the gift.
+  assert.equal((await call(a, { form: { ...gift('CODE-A', { theme: 'halloween' }), action: 'save', revision: '6' } })).status, 303);
+  assert.equal(themeRows().length, 1);
+  assert.equal((await call(a, { form: { action: 'clear', revision: '7' } })).status, 303);
+  assert.deepEqual(themeRows(), []);
+
+  // Per-card themes are not site-wide settings: they never change the Settings page or other cards.
+  assert.match(await (await call('/admin/settings')).text(), /the default: <code>#5b5bd6<\/code>/);
+  assert.equal((await (await call('/admin/settings')).text()).match(/class="occasion-art oc-/g).length, 8);
+});
+
+test('theme previews are admin-only, use sample data and never touch real gifts', async t => {
+  const origin = 'https://gift.example.test';
+  const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  database.exec(readFileSync(new URL('../migrations/0001_cards.sql', import.meta.url), 'utf8'));
+  const env = { PUBLIC_ORIGIN: origin, ADMIN_PASSWORD: password, DB: d1(database) };
+  const get = (path, { signedIn = true, method = 'GET' } = {}) => worker.fetch(new Request(origin + path, {
+    method, headers: signedIn ? { Authorization: 'Basic ' + btoa('admin:' + password) } : {},
+  }), env);
+
+  assert.equal((await get('/admin/preview/christmas', { signedIn: false })).status, 401);
+  assert.equal((await get('/admin/preview/nope')).status, 404);
+  assert.equal((await get('/admin/preview/christmas', { method: 'POST' })).status, 405);
+  const page = await (await get('/admin/preview/christmas')).text();
+  assert.match(page, /Merry Christmas!/);
+  assert.match(page, /Preview with sample data/);
+  assert.match(page, /SAMPLE-1234-5678/);
+  assert.match(page, /--accent:#b91c1c;/);
+  assert.doesNotMatch(page, /<form/, 'the preview button is inert');
+});
