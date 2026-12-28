@@ -7,6 +7,7 @@ export const presetColors = [
   ['Orange', '#c2410c'], ['Rose', '#be123c'], ['Purple', '#7e22ce'], ['Slate', '#475569'],
 ];
 
+import { giftBoxStyles } from './giftbox.js';
 import { occasions } from './templates.js';
 
 export const styles = `
@@ -82,6 +83,7 @@ img{max-width:100%}
 .public h1{text-align:center;margin-bottom:.35rem}
 .public .stack,.public .alert{margin-top:1.25rem}
 .public .lead{text-align:center}
+.center{text-align:center}
 .mark{display:grid;place-items:center;width:3.25rem;height:3.25rem;margin:0 auto 1.1rem;border-radius:50%;
   background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
 .mark svg{width:1.7rem;height:1.7rem}
@@ -226,4 +228,4 @@ button.icon-link:hover{filter:none}
 .copy-status:empty{display:none}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-`;
+${giftBoxStyles}`;

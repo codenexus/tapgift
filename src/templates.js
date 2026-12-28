@@ -7,7 +7,7 @@ import { inkFor } from './color.js';
 export const occasions = [
   {
     id: 'christmas', name: 'Christmas', accent: '#b91c1c', end: '#14532d',
-    headline: 'Merry Christmas!', prompt: 'Tap the button to open your present.',
+    headline: 'Merry Christmas!', prompt: 'Tap the box to open your present.',
     sprite: [
       '.....#.....',
       '....###....',
@@ -24,7 +24,7 @@ export const occasions = [
   },
   {
     id: 'birthday', name: 'Birthday', accent: '#db2777', end: '#6d28d9',
-    headline: 'Happy Birthday!', prompt: 'Tap the button to open your gift.',
+    headline: 'Happy Birthday!', prompt: 'Tap the box to open your gift.',
     sprite: [
       '.#...#...#.',
       '.#...#...#.',
@@ -39,7 +39,7 @@ export const occasions = [
   },
   {
     id: 'valentines', name: 'Valentine’s Day', accent: '#be123c', end: '#831843',
-    headline: 'Happy Valentine’s Day!', prompt: 'Tap the button to open your gift.',
+    headline: 'Happy Valentine’s Day!', prompt: 'Tap the box to open your gift.',
     sprite: [
       '..###...###..',
       '.#####.#####.',
@@ -56,7 +56,7 @@ export const occasions = [
   },
   {
     id: 'halloween', name: 'Halloween', accent: '#c2410c', end: '#1c1917',
-    headline: 'Happy Halloween!', prompt: 'Tap the button, if you dare.',
+    headline: 'Happy Halloween!', prompt: 'Tap the box, if you dare.',
     sprite: [
       '.....##....',
       '......#....',
@@ -73,7 +73,7 @@ export const occasions = [
   },
   {
     id: 'newyear', name: 'New Year’s', accent: '#a16207', end: '#1e293b',
-    headline: 'Happy New Year!', prompt: 'Tap the button to open your gift.',
+    headline: 'Happy New Year!', prompt: 'Tap the box to open your gift.',
     sprite: [
       '.....#.....',
       '.....#.....',
@@ -90,7 +90,7 @@ export const occasions = [
   },
   {
     id: 'thanksgiving', name: 'Thanksgiving', accent: '#b45309', end: '#7c2d12',
-    headline: 'Happy Thanksgiving!', prompt: 'Tap the button to open your gift.',
+    headline: 'Happy Thanksgiving!', prompt: 'Tap the box to open your gift.',
     sprite: [
       '.....#.....',
       '....###....',
@@ -107,7 +107,7 @@ export const occasions = [
   },
   {
     id: 'anniversary', name: 'Anniversary', accent: '#7e22ce', end: '#be185d',
-    headline: 'Happy Anniversary!', prompt: 'Tap the button to open your gift.',
+    headline: 'Happy Anniversary!', prompt: 'Tap the box to open your gift.',
     sprite: [
       '..#######..',
       '.#########.',
@@ -122,7 +122,7 @@ export const occasions = [
   },
   {
     id: 'congratulations', name: 'Congratulations', accent: '#0f766e', end: '#1d4ed8',
-    headline: 'Congratulations!', prompt: 'Tap the button to open your gift.',
+    headline: 'Congratulations!', prompt: 'Tap the box to open your gift.',
     sprite: [
       '###########',
       '#.#######.#',
