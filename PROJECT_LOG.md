@@ -23,3 +23,7 @@ Redesigned the interface with one hand-written stylesheet (`src/styles.js`): des
 ## 2026-12-27
 
 Production deploys now run from GitHub: the Worker is connected to `codenexus/tapgift` (Workers Builds, production branch `main`, preview builds off), so merging a PR redeploys. The build variables `WORKER_NAME=gagcard` and `D1_DATABASE_NAME=gagcard` keep the existing Worker and D1 names; `TAPGIFT_ADMIN_AUTH=password` selects password login. First Git-triggered deploy (PR #4, the redesign) verified live: the admin realm changed to "Tapgift admin" and the strict Content-Security-Policy is unchanged. README rewritten around a password-first quick start with Access as an upgrade, plus screenshots made from dummy data.
+
+## 2026-12-27
+
+Polish for the public repository: added `SECURITY.md` (PR #6; private vulnerability reporting enabled on the repo), `CONTRIBUTING.md`, and README links to both. Known gap recorded in the security policy: password login has no rate limiting, so a throttle for failed attempts is the next hardening candidate.

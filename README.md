@@ -106,3 +106,7 @@ Three optional Worker variables change the look without editing code. Set them a
 | `RECIPIENT_TITLE` | Headline on the recipient page (up to 80 characters) | `You have a gift` |
 
 For deeper changes, edit the tokens at the top of `src/styles.js`. The recipient page never shows the site name.
+
+## Security and contributing
+
+Tapgift stores gift codes, so read [SECURITY.md](SECURITY.md) for what it protects, its known limits and how to report a vulnerability privately. Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
