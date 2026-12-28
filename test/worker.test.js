@@ -442,7 +442,8 @@ test('a card’s occasion theme saves on its own, shows only while the card is a
   const prompt = await (await call('/g/' + idA, { signedIn: false })).text();
   assert.match(prompt, /Merry Christmas!/);
   assert.match(prompt, /--accent:#b91c1c;/);
-  assert.match(prompt, /class="mark mark-art"/);
+  assert.match(prompt, /<span class="gb-prize"><svg viewBox="0 0 11 11"/, 'the occasion pixel art rises out of the box');
+  assert.doesNotMatch(prompt, /class="mark/, 'the box replaces the header icon on the prompt page');
   const revealed = await (await call('/g/' + idA, { signedIn: false, method: 'POST', form: {} })).text();
   assert.match(revealed, /CODE-A/);
   assert.match(revealed, /class="ticket-deco"/);
@@ -589,7 +590,8 @@ test('the sign-in form sets a signed session cookie, throttles guesses and signs
   // Forged, tampered, expired, far-future and wrong-password tokens are all refused.
   const [, expires, signature] = cookie.split('=')[1].split('.');
   const forged = [
-    `v1.${expires}.${signature.slice(0, -1)}${signature.endsWith('A') ? 'B' : 'A'}`,
+    // The first character carries six real bits (the last carries unused ones, so flipping it can decode to the same bytes).
+    `v1.${expires}.${signature.startsWith('A') ? 'B' : 'A'}${signature.slice(1)}`,
     `v1.${Number(expires) + 60}.${signature}`,
     `v1.${expires}.${'A'.repeat(43)}`, 'v1.1.x', 'garbage', '',
   ];
@@ -689,4 +691,37 @@ test('the textured background is plain CSS: no network fetches, no inline styles
   const urls = [...styles.matchAll(/url\(([^)]*)\)/g)].map(match => match[1]);
   assert.ok(urls.length > 0 && urls.every(value => /^"data:image\/svg\+xml,/.test(value)), 'only inline data: images');
   assert.match(styles, /\.card\{background:var\(--surface\)/, 'cards stay solid so text never sits on the pattern');
+});
+
+test('the gift-box reveal is a real form button, keeps the POST, and respects reduced motion', async () => {
+  const { page, revealPrompt, recipientGift, previewPage, themeFrom } = await import('../src/pages.js');
+  const { styles } = await import('../src/styles.js');
+  for (const id of ['', 'christmas']) {
+    const theme = themeFrom({}, {}, id);
+    const prompt = revealPrompt(theme);
+    assert.match(prompt, /<form method="post" class="stage" data-gift-stage>/, 'still a POST, so link scanners cannot open a gift');
+    assert.match(prompt, /<button class="gb-button" data-gift-box aria-label="Reveal gift">/, 'a submit button without JavaScript');
+    assert.equal(prompt.match(/<i><\/i>/g).length, 24);
+    assert.equal(/class="gb-prize"><svg/.test(prompt), true, 'prize art is inline SVG');
+    const html = page({ title: 'T', body: prompt, nonce: 'N', theme });
+    assert.match(html, /<script nonce="N">[^]*data-gift-stage/, 'animation script is nonce-protected');
+    assert.doesNotMatch(html, /\sstyle="|<script(?![^>]*nonce="N")|\sonclick=/);
+    assert.doesNotMatch(html, /class="mark/, 'the box replaces the header icon');
+  }
+  // After the reveal, the gift arrives with confetti; the sample on the admin preview is the same markup.
+  assert.match(recipientGift({ retailer: 'R', value: '$1', code: 'C', url: 'https://example.com/' }), /class="stack arrive">\s*<span class="confetti"/);
+  const preview = previewPage(themeFrom());
+  assert.match(preview, /<button type="button" data-preview class="gb-button" data-gift-box aria-label="Preview the reveal">/);
+  assert.doesNotMatch(preview, /<form/);
+  assert.match(preview, /<div data-sample>[^]*SAMPLE-1234-5678/);
+
+  // Every animation the stylesheet uses has keyframes, and reduced motion switches them off.
+  const defined = new Set([...styles.matchAll(/@keyframes ([\w-]+)/g)].map(match => match[1]));
+  const used = new Set([...styles.matchAll(/animation:([\w-]+)/g)].map(match => match[1]));
+  for (const name of used) assert.ok(name === 'none' || defined.has(name), `keyframes for ${name}`);
+  const reduced = styles.slice(styles.indexOf('@media (prefers-reduced-motion:reduce)'));
+  assert.match(reduced, /\.gb-box,\.gb-lid,\.gb-hint,\.arrive>\*,\.arrive>\.ticket\{animation:none!important\}/);
+  assert.match(reduced, /\.confetti\{display:none\}/);
+  const idle = [...styles.matchAll(/(\.[\w-]+)\{[^}]*animation:[^;}]*infinite/g)].map(match => match[1]);
+  for (const selector of idle) assert.ok(reduced.includes(selector), `${selector} loops forever, so reduced motion must stop it`);
 });

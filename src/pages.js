@@ -1,4 +1,5 @@
 import { inkFor, isColor, mixWith } from './color.js';
+import { confettiHtml, giftBoxHtml, giftBoxScript } from './giftbox.js';
 import { presetColors, styles } from './styles.js';
 import { occasionById, occasions, spriteSvg } from './templates.js';
 
@@ -31,7 +32,7 @@ export function themeFrom(env = {}, settings = {}, occasionId = '') {
     accentSource: saved ? 'saved' : configured ? 'environment' : 'default',
     siteName: cleanText(env.SITE_NAME, 40) || 'Tapgift',
     recipientTitle: occasion?.headline || cleanText(env.RECIPIENT_TITLE, 80) || 'You have a gift',
-    prompt: occasion?.prompt || 'Tap the button when you’re ready to see it.',
+    prompt: occasion?.prompt || 'Tap the box when you’re ready to open it.',
     sprite: occasion ? spriteSvg(occasion.sprite) : '',
     occasionId: occasion?.id || '',
   };
@@ -136,6 +137,7 @@ export function page({
   const t = escapeHtml(title);
   const scripts = [
     themeScript,
+    body.includes('data-gift-box') && giftBoxScript,
     body.includes('data-copy') && copyScript,
     body.includes('data-confirm') && confirmScript,
     body.includes('data-accent-form') && accentScript,
@@ -152,7 +154,7 @@ ${nav ? `<nav class="nav" aria-label="Admin"><a href="/admin"${current === 'card
 <div class="top-actions">${nav ? cogLink(current === 'settings') : ''}${themeButton()}${signOut ? signOutForm : ''}</div></header>
 <main class="wrap stack">${back ? `<p class="crumb"><a href="${escapeHtml(back.href)}">← ${escapeHtml(back.label)}</a></p>` : ''}
 <div class="page-head"><h1>${t}</h1>${titleBadge}</div>${body}</main>`
-    : `${themeButton(' public-toggle')}<main class="wrap narrow public"><div class="mark${theme.sprite ? ' mark-art' : ''}">${theme.sprite || giftIcon}</div><h1>${t}</h1>${body}</main>`;
+    : `${themeButton(' public-toggle')}<main class="wrap narrow public">${body.includes('data-gift-box') ? '' : `<div class="mark${theme.sprite ? ' mark-art' : ''}">${theme.sprite || giftIcon}</div>`}<h1>${t}</h1>${body}</main>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
@@ -165,7 +167,7 @@ ${scripts ? `<script nonce="${nonce}">${scripts}</script>` : ''}</body></html>`;
 
 export function revealPrompt(theme = themeFrom()) {
   return `<p class="lead">${escapeHtml(theme.prompt)}</p>
-    <form method="post"><button class="btn-block">Reveal gift</button></form>`;
+    ${giftBoxHtml(theme.sprite || giftIcon)}`;
 }
 
 export function unavailablePage() {
@@ -180,7 +182,8 @@ export function recipientGift(gift, theme = themeFrom()) {
   const copyField = (label, id, value) => `<div class="copy-field"><div class="copy-label">${label}</div>
     <div class="copy-box"><code id="${id}">${escapeHtml(value)}</code>
     <button type="button" class="btn-secondary btn-sm" data-copy="${id}">Copy ${id}</button></div></div>`;
-  return `<div class="stack">
+  return `<div class="stack arrive">
+    ${confettiHtml}
     <section class="ticket" aria-label="Gift card">
       ${theme.sprite ? `<div class="ticket-deco" aria-hidden="true">${theme.sprite.repeat(7)}</div>` : ''}
       ${gift.image ? `<img alt="Gift card artwork" src="${escapeHtml(gift.image)}">` : ''}
@@ -321,9 +324,9 @@ export function previewPage(theme) {
   };
   return `<p class="note-box">Preview with sample data. Nothing here is a real gift. <a href="/admin/settings">Back to Settings</a></p>
     <p class="lead">${escapeHtml(theme.prompt)}</p>
-    <button type="button" class="btn-block" disabled>Reveal gift</button>
-    <p class="note-box">After the recipient taps the button:</p>
-    ${recipientGift(sample, theme)}`;
+    ${giftBoxHtml(theme.sprite || giftIcon, { preview: true })}
+    <div data-sample>${recipientGift(sample, theme)}</div>
+    <p class="center"><a href="">Replay the reveal</a></p>`;
 }
 
 export function loginPage({ error = '' } = {}) {
