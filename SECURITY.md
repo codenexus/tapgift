@@ -16,7 +16,7 @@ Only the latest commit on `main` is supported. The project has no tagged release
 
 - **Encrypted at rest.** Each gift is encrypted with AES-256-GCM before it is saved in D1, using the `GIFT_KEY` Worker secret. A fresh random IV is used per save, and the card ID is bound to the ciphertext, so a stored gift cannot be moved to a different card.
 - **Unguessable links.** Each card ID is 128 random bits. A recipient page shows nothing until the visitor presses **Reveal gift**, which is a `POST`. Inactive cards and unknown IDs return the same "gift unavailable" page.
-- **Admin sign-in.** Either Cloudflare Access (the Worker verifies the signed assertion: RS256 signature, issuer, audience, expiry, not-before and token type) or HTTP Basic with the `ADMIN_PASSWORD` secret, which must be at least 32 characters and is compared using SHA-256 digests. Admin form posts must come from the site's own origin.
+- **Admin sign-in.** Either Cloudflare Access (the Worker verifies the signed assertion: RS256 signature, issuer, audience, expiry, not-before and token type) or HTTP Basic with the `ADMIN_PASSWORD` secret, which must be at least 32 characters and is compared using SHA-256 digests, with repeated failures throttled (see below). Admin form posts must come from the site's own origin.
 - **Strict browser policy.** `default-src 'none'` with nonce-only styles and scripts, no framing, no referrer on recipient pages, `no-store` caching, and `noindex` on every response. The pages load no external fonts, scripts or images, and the app has no analytics.
 - **Constrained input.** Forms are size-limited. Images are limited to 256 KiB, identified by their file signature (PNG, JPEG or WebP), and stored inside the encrypted gift. Redemption links must be HTTPS.
 
@@ -27,7 +27,7 @@ These are design trade-offs, not hidden bugs. Please factor them into how you de
 - **The link is a bearer credential.** Anyone who has a card's URL, its QR code, the downloaded SVG, or a 3D file containing the code can reveal the gift while the card is active. Reuse a card only among people you trust.
 - **A revealed code can be copied.** Clearing a card removes the gift from the app, but it cannot stop someone who already copied the code from redeeming it.
 - **Old data may linger.** D1 Time Travel can keep earlier encrypted versions of a card in database history.
-- **No rate limiting in password mode.** The app does not lock out repeated guesses. The 32-character minimum makes guessing impractical, but you should still prefer Cloudflare Access, and consider a Cloudflare rate-limiting rule for `/admin`.
+- **Password mode throttles by client, not globally.** After 5 wrong passwords from one address within 15 minutes, `/admin` answers `429` for the rest of that window, even for the correct password. The counter lives in a small D1 table that the Worker creates, and keys are salted hashes of the address, not the address itself. A global lockout would let anyone lock the owner out, so an attacker spread across many addresses is limited only by the 32-character minimum password. Prefer Cloudflare Access, and consider a Cloudflare rate-limiting rule for `/admin`.
 - **No key rotation tool.** Losing `GIFT_KEY` makes saved gifts unreadable. Changing it makes existing gifts unreadable until they are entered again.
 - **One administrator, no audit log.** The app does not record who changed a card or when.
 - **Not independently audited.** The code has automated tests but has not had a third-party security review.

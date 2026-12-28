@@ -4,6 +4,25 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import worker from '../src/worker.js';
 import { base64url } from '../src/security.js';
+import { maxFailures } from '../src/throttle.js';
+
+// Minimal D1 stand-in over node:sqlite.
+function d1(database) {
+  return {
+    prepare(sql) {
+      const statement = database.prepare(sql);
+      function withParams(params) {
+        return {
+          first: async () => statement.get(...params) ?? null,
+          all: async () => ({ results: statement.all(...params) }),
+          run: async () => ({ meta: statement.run(...params) }),
+          bind: (...values) => withParams(values),
+        };
+      }
+      return withParams([]);
+    },
+  };
+}
 
 test('an authorized admin can reuse a card without changing its QR', async t => {
   const origin = 'https://gift.example.test';
@@ -35,20 +54,7 @@ test('an authorized admin can reuse a card without changing its QR', async t => 
   const env = {
     PUBLIC_ORIGIN: origin, ACCESS_ISSUER: issuer, ACCESS_AUD: audience,
     GIFT_KEY: crypto.getRandomValues(new Uint8Array(32)).toBase64(),
-    DB: {
-      prepare(sql) {
-        const statement = database.prepare(sql);
-        function withParams(params) {
-          return {
-            first: async () => statement.get(...params) ?? null,
-            all: async () => ({ results: statement.all(...params) }),
-            run: async () => ({ meta: statement.run(...params) }),
-            bind: (...values) => withParams(values),
-          };
-        }
-        return withParams([]);
-      },
-    },
+    DB: d1(database),
   };
 
   const signed = await jwt(audience);
@@ -154,4 +160,52 @@ test('theme settings are validated and escaped', async () => {
   const html = page({ title: 'T', body: '', nonce: 'n', theme, admin: true });
   assert.match(html, /&lt;b&gt;Home&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>Home|\u0007/);
+});
+
+test('password mode throttles repeated wrong passwords per client and resets on success', async t => {
+  const origin = 'https://gift.example.test';
+  const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  database.exec(readFileSync(new URL('../migrations/0001_cards.sql', import.meta.url), 'utf8'));
+  const env = { PUBLIC_ORIGIN: origin, ADMIN_PASSWORD: password, DB: d1(database) };
+  const attempt = (secret, ip = '203.0.113.9') => worker.fetch(new Request(origin + '/admin', {
+    headers: { 'CF-Connecting-IP': ip, ...(secret === undefined ? {} : { Authorization: 'Basic ' + btoa('admin:' + secret) }) },
+  }), env);
+
+  // Requests without credentials are the browser's first visit and never count.
+  for (let index = 0; index < maxFailures + 3; index++) assert.equal((await attempt(undefined, '198.51.100.1')).status, 401);
+  assert.equal((await attempt(password, '198.51.100.1')).status, 200);
+
+  // A success clears earlier failures, so the counter starts over.
+  for (let index = 0; index < maxFailures - 1; index++) assert.equal((await attempt('wrong')).status, 401);
+  assert.equal((await attempt(password)).status, 200);
+  for (let index = 0; index < maxFailures; index++) assert.equal((await attempt('wrong')).status, 401);
+
+  // Now locked: even the right password is refused, with a wait time. Other clients are unaffected.
+  const locked = await attempt(password);
+  assert.equal(locked.status, 429);
+  assert.ok(Number(locked.headers.get('Retry-After')) > 0);
+  assert.match(locked.headers.get('Cache-Control'), /no-store/);
+  assert.match(await locked.text(), /Too many failed sign-in attempts/);
+  assert.equal((await attempt(password, '198.51.100.2')).status, 200);
+
+  // Raw addresses are never stored.
+  const keys = database.prepare('SELECT key FROM auth_failures').all().map(row => row.key);
+  assert.ok(keys.length > 0 && keys.every(key => /^[0-9a-f]{64}$/.test(key)));
+
+  // The lock ends when the window passes.
+  database.exec('UPDATE auth_failures SET window_start = window_start - 901');
+  assert.equal((await attempt(password)).status, 200);
+});
+
+test('a database error never locks the owner out of the admin', async () => {
+  const origin = 'https://gift.example.test';
+  const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const broken = { prepare: () => { throw new Error('D1 unavailable'); } };
+  const response = await worker.fetch(new Request(origin + '/admin', {
+    headers: { Authorization: 'Basic ' + btoa('admin:' + password) },
+  }), { PUBLIC_ORIGIN: origin, ADMIN_PASSWORD: password, DB: { ...broken, prepare: sql => (/auth_failures/.test(sql)
+    ? broken.prepare() : { all: async () => ({ results: [] }) }) } });
+  assert.equal(response.status, 200);
 });

@@ -3,6 +3,7 @@ import {
 } from './pages.js';
 import { qrSvg } from './qr.js';
 import { decryptGift, encryptGift, isAdmin, randomId } from './security.js';
+import { clearFailures, clientKey, failureState, recordFailure } from './throttle.js';
 
 const maxImage = 256 * 1024;
 const maxForm = maxImage + 16 * 1024;
@@ -95,14 +96,26 @@ function createResponder(admin, theme) {
 }
 
 async function adminRoute(request, env, url, response) {
+  const passwordMode = Boolean(env.ADMIN_PASSWORD);
+  const key = passwordMode ? await clientKey(request, env.ADMIN_PASSWORD) : '';
+  const state = passwordMode ? await failureState(env.DB, key) : { wait: 0, failures: 0 };
+  if (state.wait) {
+    const minutes = Math.ceil(state.wait / 60);
+    return response.html('Too many attempts', alertPage(
+      `Too many failed sign-in attempts. Try again in about ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+    ), 429, { 'Retry-After': String(state.wait) });
+  }
   if (!await isAdmin(request, env)) {
-    if (env.ADMIN_PASSWORD) {
+    if (passwordMode) {
+      // The browser's first request carries no credentials; only a wrong password counts as a failure.
+      if (request.headers.has('Authorization')) await recordFailure(env.DB, key);
       return response.html('Sign-in required', '', 401, {
         'WWW-Authenticate': 'Basic realm="Tapgift admin", charset="UTF-8"',
       });
     }
     return response.html('Sign-in required', '', 403);
   }
+  if (state.failures) await clearFailures(env.DB, key);
   const creating = url.pathname === '/admin';
   const match = adminPattern.exec(url.pathname);
   if (!creating && !match) return response.html('Page unavailable', '', 404);
