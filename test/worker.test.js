@@ -140,3 +140,18 @@ test('password mode challenges unauthenticated admin requests and requires the f
   assert.equal((await admin('Basic ' + btoa('visitor:' + password))).status, 401);
   assert.equal((await admin('Basic ' + btoa('admin:' + password))).status, 200);
 });
+
+test('theme settings are validated and escaped', async () => {
+  const { page, themeFrom } = await import('../src/pages.js');
+  assert.equal(themeFrom({}).accent, '#5b5bd6');
+  assert.equal(themeFrom({ ACCENT_COLOR: 'red;}</style><script>' }).accent, '#5b5bd6');
+  const dark = themeFrom({ ACCENT_COLOR: '#112233' });
+  assert.equal(dark.accent, '#112233');
+  assert.equal(dark.ink, '#ffffff');
+  assert.equal(themeFrom({ ACCENT_COLOR: '#ffee00' }).ink, '#14130f');
+  const theme = themeFrom({ SITE_NAME: '<b>Home</b>\u0007', RECIPIENT_TITLE: 'x'.repeat(200) });
+  assert.equal(theme.recipientTitle.length, 80);
+  const html = page({ title: 'T', body: '', nonce: 'n', theme, admin: true });
+  assert.match(html, /&lt;b&gt;Home&lt;\/b&gt;/);
+  assert.doesNotMatch(html, /<b>Home|\u0007/);
+});

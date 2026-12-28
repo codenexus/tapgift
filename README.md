@@ -20,6 +20,7 @@ Use the Cloudflare account that owns your chosen domain. The Git integration bui
    | Build variable `ACCESS_AUD` | Access application audience |
 | Build variable `WORKER_NAME` (optional) | Worker name, if you did not name it `tapgift` |
 | Build variable `D1_DATABASE_NAME` (optional) | D1 database name, if you did not name it `tapgift` |
+| Build variables `SITE_NAME`, `ACCENT_COLOR`, `RECIPIENT_TITLE` (optional) | Look and feel, see [Customize the look](#customize-the-look) |
 
 4. In the Worker runtime settings, add `GIFT_KEY` as a **secret**. Use a 32-byte base64 key generated locally with `openssl rand -base64 32` and keep a copy in your password manager.
 5. Bypass custom Cloudflare cache rules for the gift hostname and exclude it from analytics exports or request logs that collect full URLs. Verify sign-in and gift reveal with dummy data before loading a real gift.
@@ -64,3 +65,17 @@ Export the white and black parts from OpenSCAD using the `part` parameter. Impor
 ## Check locally
 
 Run `npm test` with Node.js 24 or later to exercise the card lifecycle with local SQLite, a signed fixture for Access, and dummy gift data.
+
+## Customize the look
+
+The interface is one hand-written stylesheet ([src/styles.js](src/styles.js)) with no external fonts, scripts or CDN, so it works with the strict Content-Security-Policy. It follows the visitor's light or dark setting and works on phones first.
+
+Three optional Worker variables change the look without editing code. Set them as plain variables (not secrets) in `wrangler.jsonc`, or as build variables with the Git integration:
+
+| Variable | Effect | Default |
+|---|---|---|
+| `SITE_NAME` | Name shown in the admin header (up to 40 characters) | `Tapgift` |
+| `ACCENT_COLOR` | Buttons, links and the gift card, as `#rrggbb`. Text color adjusts for contrast. | `#5b5bd6` |
+| `RECIPIENT_TITLE` | Headline on the recipient page (up to 80 characters) | `You have a gift` |
+
+For deeper changes, edit the tokens at the top of `src/styles.js`. The recipient page never shows the site name.

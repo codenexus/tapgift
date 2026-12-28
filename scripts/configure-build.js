@@ -33,4 +33,8 @@ if (!passwordAuth) {
   config.vars.ACCESS_AUD = audience;
 }
 config.d1_databases[0].database_id = databaseId;
+// Optional look-and-feel settings; the Worker reads them as plain variables.
+for (const name of ['SITE_NAME', 'ACCENT_COLOR', 'RECIPIENT_TITLE']) {
+  if (env[name]) config.vars[name] = env[name];
+}
 writeFileSync(new URL('../wrangler.build.jsonc', import.meta.url), JSON.stringify(config, null, 2) + '\n');
