@@ -1,6 +1,8 @@
 import {
-  adminCard, adminList, alertPage, fields, page, recipientGift, revealPrompt, statusBadge, themeFrom, unavailablePage,
+  adminCard, adminList, alertPage, fields, page, recipientGift, revealPrompt, settingsPage, statusBadge, themeFrom,
+  unavailablePage,
 } from './pages.js';
+import { deleteSetting, loadSettings, saveSetting } from './settings.js';
 import { qrSvg } from './qr.js';
 import { decryptGift, encryptGift, isAdmin, randomId } from './security.js';
 import { clearFailures, clientKey, failureState, recordFailure } from './throttle.js';
@@ -74,10 +76,12 @@ function createResponder(admin, theme) {
     'X-Frame-Options': 'DENY',
     'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
   };
+  let nav = false;
   return {
     theme,
+    showNav() { nav = true; },
     html(title, body, status = 200, extraHeaders = {}, options = {}) {
-      return new Response(page({ title, body, nonce, theme, admin, ...options }), {
+      return new Response(page({ title, body, nonce, theme, admin, nav, ...options }), {
         status, headers: { ...headers, ...extraHeaders, 'Content-Type': 'text/html; charset=utf-8' },
       });
     },
@@ -116,10 +120,12 @@ async function adminRoute(request, env, url, response) {
     return response.html('Sign-in required', '', 403);
   }
   if (state.failures) await clearFailures(env.DB, key);
+  response.showNav();
   // A trailing slash (a bookmark, autocomplete or a typo) should land on the page, not on an error.
   if (request.method === 'GET' && url.pathname.length > 1 && url.pathname.endsWith('/')) {
     return response.redirect(url.pathname.replace(/\/+$/, '') + url.search);
   }
+  if (url.pathname === '/admin/settings') return settingsRoute(request, env, url, response);
   const creating = url.pathname === '/admin';
   const match = adminPattern.exec(url.pathname);
   if (!creating && !match) return response.html('Page unavailable', '', 404);
@@ -184,6 +190,29 @@ async function adminRoute(request, env, url, response) {
   return result.meta.changes ? response.redirect('/admin/' + id) : outdated(response, id);
 }
 
+async function settingsRoute(request, env, url, response) {
+  if (request.method === 'GET') {
+    return response.html('Settings', settingsPage(response.theme, { saved: url.searchParams.has('saved') }),
+      200, {}, { current: 'settings' });
+  }
+  if (request.method !== 'POST') return response.html('Method unavailable', '', 405);
+  if (request.headers.get('Origin') !== url.origin) return response.html('Request blocked', '', 403);
+  const form = await readForm(request);
+  const action = form.get('action');
+  if (action === 'reset') {
+    await deleteSetting(env.DB, 'accent');
+  } else if (action === 'save') {
+    const accent = textField(form, 'accent', 7, true).toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(accent)) {
+      throw new InputError('Enter a color as # followed by six letters or digits, like #5b5bd6.');
+    }
+    await saveSetting(env.DB, 'accent', accent);
+  } else {
+    throw new InputError('Choose a settings action.');
+  }
+  return response.redirect('/admin/settings?saved=1');
+}
+
 function outdated(response, id) {
   return response.html('Card changed', alertPage(`This card was changed somewhere else. <a href="/admin/${id}">Reload the card</a> to see the current details.`), 409);
 }
@@ -209,15 +238,20 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const admin = url.pathname === '/admin' || url.pathname.startsWith('/admin/');
-    const response = createResponder(admin, themeFrom(env));
+    const response = createResponder(admin, themeFrom(env, await loadSettings(env.DB)));
     if (url.origin !== env.PUBLIC_ORIGIN || url.protocol !== 'https:') return unavailable(response);
     try {
       if (admin) return await adminRoute(request, env, url, response);
       const gift = giftPattern.exec(url.pathname);
       return gift ? await recipientRoute(request, env, gift[1], response) : unavailable(response);
     } catch (error) {
-      if (error instanceof InputError) return response.html('Check your entry', alertPage(error.message), 400, {},
-        admin ? { back: { href: '/admin', label: 'All cards' } } : {});
+      if (error instanceof InputError) {
+        const onSettings = url.pathname === '/admin/settings';
+        return response.html('Check your entry', alertPage(error.message), 400, {}, admin ? {
+          back: onSettings ? { href: '/admin/settings', label: 'Settings' } : { href: '/admin', label: 'All cards' },
+          current: onSettings ? 'settings' : 'cards',
+        } : {});
+      }
       return response.html('Temporarily unavailable', alertPage('Please try again shortly.'), 503);
     }
   },

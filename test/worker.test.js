@@ -287,3 +287,81 @@ test('the admin card page previews both QR styles inline and offers both downloa
   assert.notEqual(await plain.text(), await invader.text());
   assert.equal((await call(path + '/qr-invader.svg', {}, false)).status, 401, 'downloads need sign-in');
 });
+
+test('the admin can change the accent color, and it applies to every page', async t => {
+  const origin = 'https://gift.example.test';
+  const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  database.exec(readFileSync(new URL('../migrations/0001_cards.sql', import.meta.url), 'utf8'));
+  const env = { PUBLIC_ORIGIN: origin, ADMIN_PASSWORD: password, DB: d1(database) };
+  const auth = { Authorization: 'Basic ' + btoa('admin:' + password) };
+  const call = (path, { signedIn = true, form, source = origin } = {}) => worker.fetch(new Request(origin + path, {
+    redirect: 'manual',
+    method: form ? 'POST' : 'GET',
+    headers: { ...(signedIn ? auth : {}), ...(form ? { Origin: source, 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+    body: form ? new URLSearchParams(form) : undefined,
+  }), env);
+  const publicPage = async () => (await call('/g/AAAAAAAAAAAAAAAAAAAAAA', { signedIn: false })).text();
+
+  // Signed-out visitors cannot see or change settings.
+  assert.equal((await call('/admin/settings', { signedIn: false })).status, 401);
+  assert.equal((await call('/admin/settings', { signedIn: false, form: { action: 'save', accent: '#0a7d5a' } })).status, 401);
+
+  const first = await (await call('/admin/settings')).text();
+  assert.match(first, /Accent color/);
+  assert.match(first, /the default: <code>#5b5bd6<\/code>/);
+  assert.match(first, /<a href="\/admin\/settings" aria-current="page">Settings<\/a>/);
+  assert.equal(first.match(/class="swatch sw-/g).length, 8);
+  assert.match(await publicPage(), /--accent:#5b5bd6;/);
+
+  // Saving (any letter case) applies everywhere, including pages a recipient sees.
+  const saved = await call('/admin/settings', { form: { action: 'save', accent: '#0A7D5A' } });
+  assert.equal(saved.status, 303);
+  assert.equal(saved.headers.get('Location'), '/admin/settings?saved=1');
+  const after = await (await call('/admin/settings?saved=1')).text();
+  assert.match(after, /a color saved here: <code>#0a7d5a<\/code>/);
+  assert.match(after, /Saved\./);
+  assert.match(await publicPage(), /--accent:#0a7d5a;/);
+
+  // Anything that is not #rrggbb is refused and nothing changes.
+  for (const bad of ['#fff;}</style><script>alert(1)</script>', 'red', '#12345', '#12345g', 'javascript:1', '#0a7d5a ', '']) {
+    const response = await call('/admin/settings', { form: { action: 'save', accent: bad } });
+    assert.ok([303, 400].includes(response.status), bad);
+    if (response.status === 303) assert.equal(bad, '#0a7d5a ', 'only surrounding whitespace is tolerated');
+  }
+  assert.equal((await call('/admin/settings', { form: { action: 'save', accent: '#12345g' } })).status, 400);
+  assert.equal((await call('/admin/settings', { form: { action: 'nope' } })).status, 400);
+  assert.match(await publicPage(), /--accent:#0a7d5a;/);
+  assert.doesNotMatch(await publicPage(), /<script>alert/);
+
+  // Cross-site posts are blocked.
+  assert.equal((await call('/admin/settings', { form: { action: 'save', accent: '#ff0000' }, source: 'https://evil.example' })).status, 403);
+  assert.match(await publicPage(), /--accent:#0a7d5a;/);
+
+  // A saved color beats the ACCENT_COLOR variable; resetting falls back to it, then to the default.
+  env.ACCENT_COLOR = '#112233';
+  assert.match(await publicPage(), /--accent:#0a7d5a;/);
+  assert.equal((await call('/admin/settings', { form: { action: 'reset' } })).status, 303);
+  assert.match(await publicPage(), /--accent:#112233;/);
+  assert.match(await (await call('/admin/settings')).text(), /the ACCENT_COLOR setting: <code>#112233<\/code>/);
+  delete env.ACCENT_COLOR;
+  assert.match(await publicPage(), /--accent:#5b5bd6;/);
+});
+
+test('light accent colors get a lighter gradient end, and settings storage failures keep the default look', async () => {
+  const { themeFrom } = await import('../src/pages.js');
+  assert.equal(themeFrom({}).accentEnd, '#323276');
+  const yellow = themeFrom({ ACCENT_COLOR: '#ffee00' });
+  assert.equal(yellow.ink, '#14130f');
+  assert.ok(parseInt(yellow.accentEnd.slice(3, 5), 16) >= parseInt('ee', 16), 'light accents fade lighter, not darker');
+  assert.equal(themeFrom({ ACCENT_COLOR: '#112233' }, { accent: '#0a7d5a' }).accent, '#0a7d5a');
+  assert.equal(themeFrom({ ACCENT_COLOR: '#112233' }, { accent: 'not-a-color' }).accent, '#112233');
+
+  const broken = { prepare() { throw new Error('D1 unavailable'); } };
+  const response = await worker.fetch(new Request('https://gift.example.test/g/AAAAAAAAAAAAAAAAAAAAAA'), {
+    PUBLIC_ORIGIN: 'https://gift.example.test', DB: broken,
+  });
+  assert.equal(response.status, 503);
+  assert.match(await response.text(), /--accent:#5b5bd6;/);
+});

@@ -18,6 +18,7 @@ Only the latest commit on `main` is supported. The project has no tagged release
 - **Unguessable links.** Each card ID is 128 random bits. A recipient page shows nothing until the visitor presses **Reveal gift**, which is a `POST`. Inactive cards and unknown IDs return the same "gift unavailable" page.
 - **Admin sign-in.** Either Cloudflare Access (the Worker verifies the signed assertion: RS256 signature, issuer, audience, expiry, not-before and token type) or HTTP Basic with the `ADMIN_PASSWORD` secret, which must be at least 32 characters and is compared using SHA-256 digests, with repeated failures throttled (see below). Admin form posts must come from the site's own origin.
 - **Strict browser policy.** `default-src 'none'` with nonce-only styles and scripts, no framing, no referrer on recipient pages, `no-store` caching, and `noindex` on every response. The pages load no external fonts, scripts or images, and the app has no analytics.
+- **Settings are validated.** The admin Settings page accepts only a `#rrggbb` color, checked on the server, so nothing else can reach the stylesheet. It uses the same sign-in, throttle and same-origin check as every other admin form.
 - **Constrained input.** Forms are size-limited. Images are limited to 256 KiB, identified by their file signature (PNG, JPEG or WebP), and stored inside the encrypted gift. Redemption links must be HTTPS.
 
 ## Known limits
