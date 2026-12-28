@@ -138,7 +138,7 @@ const placeholders = {
   retailer: 'e.g. Amazon', value: 'e.g. $50.00 USD', url: 'https://', message: 'Optional note shown above the code',
 };
 
-export function adminCard(card, gift, publicUrl) {
+export function adminCard(card, gift, publicUrl, previews = {}) {
   const version = `<input type="hidden" name="revision" value="${card.revision}">`;
   const status = statusOf(card, Boolean(gift));
   const inputs = fields.map(([name, label, limit, required]) => {
@@ -157,10 +157,15 @@ export function adminCard(card, gift, publicUrl) {
     Inactive: 'Recipients see “no active gift” until you activate the card.',
     Active: 'Anyone who scans the QR code can reveal the gift. Once it has been used, clear the gift so the code and PIN are removed.',
   }[status];
+  const qrItem = (title, note, svg, file) => (svg ? `<div class="qr-item"><div class="qr-frame">${
+    svg.replace('<svg ', `<svg role="img" aria-label="${title} QR code preview" `)}</div>
+      <div><strong>${title}</strong><p class="hint">${note}</p></div>
+      <a class="btn btn-secondary btn-sm" href="/admin/${card.id}/${file}">Download SVG</a></div>` : '');
   return `<section class="card"><h2>QR code and link</h2>
-      <p class="muted">The QR code is permanent. Print it once and reuse the card.</p>
-      <div class="actions"><a class="btn btn-secondary btn-sm" href="${escapeHtml(publicUrl)}">Open recipient page</a>
-      <a class="btn btn-secondary btn-sm" href="/admin/${card.id}/qr.svg">Download QR SVG</a></div></section>
+      <p class="muted">The QR code never changes. Print it once and reuse the card. Scan a preview with your phone before you print.</p>
+      <div class="qr-grid">${qrItem('Standard', 'Smallest and easiest to scan. Use this for printing.', previews.standard, 'qr.svg')}
+      ${qrItem('Invader', 'An 8-bit invader in the middle. The code is denser, so print it about 25% larger.', previews.invader, 'qr-invader.svg')}</div>
+      <div class="actions"><a class="btn btn-secondary btn-sm" href="${escapeHtml(publicUrl)}">Open recipient page</a></div></section>
     <section class="card"><h2>Gift details</h2>
       <p class="muted">Saving always deactivates the card so you can check the details before it goes live.</p>
       <form method="post" enctype="multipart/form-data" autocomplete="off">${version}${inputs}

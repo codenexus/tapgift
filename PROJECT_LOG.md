@@ -35,3 +35,7 @@ Added sign-in throttling for password mode (`src/throttle.js`): 5 wrong password
 ## 2026-12-28
 
 Fixed: a trailing slash on admin URLs (`/admin/`, `/admin/<id>/`) showed "Page unavailable". Signed-in admins are now redirected (303) to the canonical path; unauthenticated requests still get the sign-in challenge first. Found when the browser landed on `/admin/` after sign-in.
+
+## 2026-12-28
+
+Admin card page now previews the QR code inline (the policy only allows `data:` images, so the SVG is embedded, not linked) and offers two styles: Standard (unchanged, locked by a hash test because printed cards depend on it) and Invader (error-correction level H, an 11x8 invader in the middle with a 2-module clear border, moves to a larger code when the link is short). Scan-checked with jsQR across 20 links at several sizes and blur levels, and from screenshots of the real previews; Invader needs about 25% more size for the same module size. Not tested: a physical print of the Invader style, or a phone camera. Decoder note: jsQR fails on very large renders (800px+) for both styles, so that is a test-decoder limit.

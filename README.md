@@ -79,13 +79,13 @@ For password authentication with a manual deployment, omit `ACCESS_AUD` and `ACC
 
 ## Use and reuse a card
 
-Open `/admin`, create a labeled physical card, and download its SVG. Enter the retailer, value with currency, gift number or code, and HTTPS redemption link. You can add a PIN, a message, and a small image. Save, then activate. Deactivate to hide the gift temporarily or clear to remove the gift fields and deactivate it. Saving edits deactivates the card so you can check them before publishing.
+Open `/admin`, create a labeled physical card, and preview its QR code on the card page. Scan the preview with your phone before you print. Two styles are available, each with its own SVG download: **Standard**, and **Invader**, which puts an 8-bit space invader in the middle. Both encode the same link, so you can switch styles without changing what the card does. Enter the retailer, value with currency, gift number or code, and HTTPS redemption link. You can add a PIN, a message, and a small image. Save, then activate. Deactivate to hide the gift temporarily or clear to remove the gift fields and deactivate it. Saving edits deactivates the card so you can check them before publishing.
 
 Treat a card URL, the downloaded SVG, and any 3D files containing it as credentials. Anyone who saved a link can reveal future gifts on the same physical card. Reuse a card among trusted recipients. Someone who already copied a retailer code may still redeem it. D1 Time Travel can retain older encrypted gifts in database history.
 
 ## Print the card
 
-The model in [print/card.scad](print/card.scad) measures 85.60 × 53.98 × 0.76 mm with a 3.18 mm corner radius. Save the admin SVG as `print/tapgift-qr.svg` or set `qr_file` to its location in OpenSCAD. The SVG uses millimetres and a four-module quiet zone. The transparent margin takes its color from the white card.
+The model in [print/card.scad](print/card.scad) measures 85.60 × 53.98 × 0.76 mm with a 3.18 mm corner radius. Save the Standard SVG as `print/tapgift-qr.svg` or set `qr_file` to its location in OpenSCAD. The Invader SVG uses the same format and also loads, but it is a denser code (41 × 41 modules or more instead of 33 × 33 for a typical link) so print it about 25% larger and scan a test print first. I have not test-printed the Invader style. The SVG uses millimetres and a four-module quiet zone. The transparent margin takes its color from the white card.
 
 Export the white and black parts from OpenSCAD using the `part` parameter. Import the two STLs together as one multi-part object in Bambu Studio and assign white and black filament. Check the QR and front inlays in the sliced view, including the first layer. The model fits a 36 mm black QR area plus the white margin; a short hostname gives larger individual modules. Print one sample on the A1 and scan it with two phones before printing a batch. Keep exported files containing production QR codes private.
 
