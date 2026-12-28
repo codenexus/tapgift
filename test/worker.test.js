@@ -283,7 +283,7 @@ test('the admin card page previews both QR styles inline and offers both downloa
   assert.match(card, new RegExp(`href="${path}/qr\\.svg"`));
   assert.match(card, new RegExp(`href="${path}/qr-invader\\.svg"`));
   assert.doesNotMatch(card, /<img[^>]+qr/, 'previews are inline, because the policy only allows data: images');
-  assert.match((await call(path)).headers.get('Content-Security-Policy'), /img-src data:;/);
+  assert.match((await call(path)).headers.get('Content-Security-Policy'), /img-src 'self' data:; manifest-src 'self';/);
 
   const plain = await call(path + '/qr.svg');
   const invader = await call(path + '/qr-invader.svg');
@@ -636,4 +636,57 @@ test('sign-in form and sessions do not exist when Cloudflare Access is in charge
   }
   const cookie = '__Host-tapgift-session=v1.9999999999.' + 'A'.repeat(43);
   assert.equal((await worker.fetch(new Request(origin + '/admin', { headers: { Cookie: cookie } }), env)).status, 403);
+});
+
+test('the admin can be installed as a web app: public manifest and icons, linked only from admin pages', async () => {
+  const origin = 'https://gift.example.test';
+  const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const env = { PUBLIC_ORIGIN: origin, ADMIN_PASSWORD: password, SITE_NAME: 'Gift Desk', DB: { prepare: () => ({ all: async () => ({ results: [] }), first: async () => null, bind() { return this; }, run: async () => ({}) }) } };
+  const get = (path, headers = {}) => worker.fetch(new Request(origin + path, { headers }), env);
+
+  // The manifest and icons need no sign-in (browsers fetch them without credentials) and hold nothing private.
+  const manifest = await get('/manifest.webmanifest');
+  assert.equal(manifest.status, 200);
+  assert.equal(manifest.headers.get('Content-Type'), 'application/manifest+json');
+  const data = await manifest.json();
+  assert.equal(data.name, 'Gift Desk');
+  assert.equal(data.display, 'standalone');
+  assert.equal(data.start_url, '/admin');
+  assert.ok(data.start_url.startsWith(data.scope));
+  assert.ok(data.icons.some(icon => icon.sizes === '192x192') && data.icons.some(icon => icon.sizes === '512x512'));
+  assert.ok(data.icons.some(icon => icon.purpose === 'maskable'));
+  assert.doesNotMatch(JSON.stringify(data), new RegExp(password));
+  for (const [path, size] of [['/icon-192.png', 192], ['/icon-512.png', 512], ['/apple-touch-icon.png', 180]]) {
+    const icon = await get(path);
+    assert.equal(icon.status, 200, path);
+    assert.equal(icon.headers.get('Content-Type'), 'image/png');
+    const bytes = new Uint8Array(await icon.arrayBuffer());
+    assert.equal(bytes.subarray(0, 8).toHex(), '89504e470d0a1a0a', 'a PNG');
+    const view = new DataView(bytes.buffer);
+    assert.deepEqual([view.getUint32(16), view.getUint32(20)], [size, size], path + ' is the right size');
+  }
+
+  // Admin and sign-in pages link the manifest; recipient pages do not offer installation but do get the tab icon.
+  const admin = await (await get('/admin', { Authorization: 'Basic ' + btoa('admin:' + password) })).text();
+  const login = await (await get('/admin/login')).text();
+  for (const html of [admin, login]) {
+    assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/);
+    assert.match(html, /rel="apple-touch-icon"/);
+    assert.match(html, /name="theme-color"/);
+  }
+  const recipient = await (await get('/g/' + 'A'.repeat(22))).text();
+  assert.doesNotMatch(recipient, /rel="manifest"/);
+  assert.match(recipient, /<link rel="icon" type="image\/png" href="\/icon-192\.png">/);
+
+  // Only GET reads these files, and unknown paths are still "unavailable".
+  assert.notEqual((await worker.fetch(new Request(origin + '/manifest.webmanifest', { method: 'POST' }), env)).status, 200);
+  assert.equal((await get('/icon-1.png')).status, 404);
+});
+
+test('the textured background is plain CSS: no network fetches, no inline styles, readable surfaces', async () => {
+  const { styles } = await import('../src/styles.js');
+  assert.match(styles, /body::before,body::after\{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none/);
+  const urls = [...styles.matchAll(/url\(([^)]*)\)/g)].map(match => match[1]);
+  assert.ok(urls.length > 0 && urls.every(value => /^"data:image\/svg\+xml,/.test(value)), 'only inline data: images');
+  assert.match(styles, /\.card\{background:var\(--surface\)/, 'cards stay solid so text never sits on the pattern');
 });

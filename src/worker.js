@@ -6,6 +6,7 @@ import {
   deleteSetting, loadCardOccasion, loadSettings, saveCardOccasion, saveSetting,
 } from './settings.js';
 import { occasionById } from './templates.js';
+import { icons } from './icons.js';
 import { qrSvg } from './qr.js';
 import {
   clearedSessionCookieHeader, createSession, decryptGift, encryptGift, hasSession, isAdmin, passwordMatches, randomId,
@@ -81,7 +82,7 @@ function createResponder(admin, env, settings) {
     'Referrer-Policy': admin ? 'same-origin' : 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+    'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
   };
   let nav = false;
   let signOut = false;
@@ -293,6 +294,24 @@ async function recipientRoute(request, env, id, response) {
   return response.html(response.theme.recipientTitle, recipientGift(gift, response.theme));
 }
 
+// Public files that make the admin installable as a web app. They contain nothing private: the app name and icons.
+const iconFiles = { '/icon-192.png': 192, '/icon-512.png': 512, '/apple-touch-icon.png': 180 };
+
+function appFile(pathname, response) {
+  const common = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=86400' };
+  if (pathname === '/manifest.webmanifest') {
+    const { siteName } = response.theme;
+    return new Response(JSON.stringify({
+      name: siteName, short_name: siteName.slice(0, 12), description: 'Manage reusable QR gift cards.',
+      start_url: '/admin', scope: '/admin', display: 'standalone', orientation: 'any',
+      background_color: '#f6f5f2', theme_color: '#f6f5f2',
+      icons: [192, 512].flatMap(size => ['any', 'maskable'].map(purpose => ({ src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose }))),
+    }), { headers: { ...common, 'Content-Type': 'application/manifest+json' } });
+  }
+  const size = iconFiles[pathname];
+  return size ? new Response(Uint8Array.fromBase64(icons[size]), { headers: { ...common, 'Content-Type': 'image/png' } }) : null;
+}
+
 function unavailable(response) {
   return response.html('Gift unavailable', unavailablePage(), 404);
 }
@@ -304,6 +323,10 @@ export default {
     const response = createResponder(admin, env, await loadSettings(env.DB));
     if (url.origin !== env.PUBLIC_ORIGIN || url.protocol !== 'https:') return unavailable(response);
     try {
+      if (request.method === 'GET') {
+        const file = appFile(url.pathname, response);
+        if (file) return file;
+      }
       if (admin) return await adminRoute(request, env, url, response);
       const gift = giftPattern.exec(url.pathname);
       return gift ? await recipientRoute(request, env, gift[1], response) : unavailable(response);

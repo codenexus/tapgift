@@ -42,6 +42,18 @@ export const styles = `
 html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);
   font:16px/1.55 var(--font);-webkit-font-smoothing:antialiased}
+/* Texture: a soft accent glow and a faint dot grid (::before), plus fine grain (::after), all behind the content and
+   fading out toward the bottom. Surfaces stay solid, so text never sits on the pattern. No images are fetched: the
+   grain is an inline SVG noise filter. */
+body::before,body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  -webkit-mask-image:linear-gradient(#000 40%,transparent 100%);mask-image:linear-gradient(#000 40%,transparent 100%)}
+body::before{background:
+    radial-gradient(60rem 28rem at 50% -8rem,color-mix(in srgb,var(--accent) 18%,transparent),transparent 70%),
+    radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--text) 16%,transparent) 1.1px,transparent 1.6px) 0 0/22px 22px}
+body::after{opacity:.07;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) body::after{filter:invert(1);opacity:.06}}
+:root[data-theme=dark] body::after{filter:invert(1);opacity:.06}
 h1,h2,h3{line-height:1.2;margin:0}
 h1{font-size:clamp(1.65rem,5vw,2.25rem);letter-spacing:-.025em;font-weight:750}
 h2{font-size:1.1rem;font-weight:700}
@@ -55,7 +67,7 @@ img{max-width:100%}
 .small{font-size:.875rem}
 
 /* Layout */
-.topbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem clamp(16px,4vw,32px);
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:max(.85rem,env(safe-area-inset-top)) clamp(16px,4vw,32px) .85rem;
   background:var(--surface);border-bottom:1px solid var(--border)}
 .brand{display:inline-flex;align-items:center;gap:.55rem;font-weight:750;color:var(--text);text-decoration:none;letter-spacing:-.01em}
 .brand svg,.mark svg{width:1.5rem;height:1.5rem;color:var(--accent-text);flex:none}

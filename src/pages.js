@@ -63,6 +63,15 @@ const themeScript = `
 const cogLink = active => `<a class="icon-link" href="/admin/settings" aria-label="Settings" title="Settings"${active ? ' aria-current="page"' : ''}>
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>`;
 
+// Only the admin and sign-in pages offer installing as an app; recipient pages stay plain.
+const appHead = `<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f5f2">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131312">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">`;
+
 const signOutForm = `<form method="post" action="/admin/logout"><button class="icon-link" aria-label="Sign out" title="Sign out">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg></button></form>`;
 
@@ -145,9 +154,10 @@ ${nav ? `<nav class="nav" aria-label="Admin"><a href="/admin"${current === 'card
 <div class="page-head"><h1>${t}</h1>${titleBadge}</div>${body}</main>`
     : `${themeButton(' public-toggle')}<main class="wrap narrow public"><div class="mark${theme.sprite ? ' mark-art' : ''}">${theme.sprite || giftIcon}</div><h1>${t}</h1>${body}</main>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<script nonce="${nonce}">${themeInit}</script>
+<link rel="icon" type="image/png" href="/icon-192.png">
+${admin || login ? appHead : ''}<script nonce="${nonce}">${themeInit}</script>
 <title>${t}</title><style nonce="${nonce}">${styles}:root{--accent:${theme.accent};--accent-ink:${theme.ink};--accent-end:${theme.accentEnd}}</style>
 </head><body>${shell}
 ${scripts ? `<script nonce="${nonce}">${scripts}</script>` : ''}</body></html>`;
