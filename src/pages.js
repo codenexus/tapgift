@@ -206,13 +206,21 @@ export function adminCard(card, gift, publicUrl, previews = {}, occasion = '') {
       <div class="qr-grid">${qrItem('Standard', 'Smallest and easiest to scan. Use this for printing.', previews.standard, 'qr.svg')}
       ${qrItem('Invader', 'An 8-bit invader in the middle. The code is denser, so print it about 25% larger.', previews.invader, 'qr-invader.svg')}</div>
       <div class="actions"><a class="btn btn-secondary btn-sm" href="${escapeHtml(publicUrl)}">Open recipient page</a></div></section>
+    <section class="card"><h2>Occasion theme</h2>
+      <p class="muted">Pick the look this card shows its recipient: colors, headline and pixel art. It saves on its own and does not change the gift or deactivate the card. The theme is removed if you clear the gift.</p>
+      <form method="post" autocomplete="off"><input type="hidden" name="action" value="theme">
+        <div class="occasions pick">
+          <label class="occasion"><input type="radio" name="theme" value=""${occasion ? '' : ' checked'}>
+            <span class="occasion-art oc-classic">${giftIcon}</span><strong>Classic</strong></label>
+          ${occasions.map(item => `<label class="occasion"><input type="radio" name="theme" value="${item.id}"${item.id === occasion ? ' checked' : ''}>
+            <span class="occasion-art oc-${item.id}">${spriteSvg(item.sprite)}</span><strong>${escapeHtml(item.name)}</strong></label>`).join('')}
+        </div>
+        <div class="actions reset"><button>Save theme</button>
+          ${occasion ? `<a class="btn btn-secondary" href="/admin/preview/${occasion}">Preview</a>` : ''}</div>
+      </form></section>
     <section class="card"><h2>Gift details</h2>
       <p class="muted">Saving always deactivates the card so you can check the details before it goes live.</p>
       <form method="post" enctype="multipart/form-data" autocomplete="off">${version}${inputs}
-        <div class="field"><label for="theme">Occasion theme <span class="muted">(optional)</span></label>
-          <select id="theme" name="theme"><option value="">Classic (your accent color)</option>${occasions.map(item =>
-    `<option value="${item.id}"${item.id === occasion ? ' selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select>
-          <p class="hint">Changes the colors, headline and pixel art the recipient sees. <a href="/admin/settings">Preview the themes</a>.</p></div>
         <div class="field"><label for="image">Gift image <span class="muted">(optional)</span></label>
           <input id="image" type="file" name="image" accept="image/png,image/jpeg,image/webp">
           <p class="hint">PNG, JPEG or WebP, up to 256 KiB.</p></div>
@@ -250,8 +258,8 @@ export function settingsPage(theme, { saved = false } = {}) {
       <form method="post" class="reset"><input type="hidden" name="action" value="reset">
         <button class="btn-secondary btn-sm">Reset to default</button></form></section>
     <section class="card"><h2>Occasion themes</h2>
-      <p class="muted">Give a card an occasion in its details and the recipient sees that theme's colors, headline and pixel art,
-      even before they press the button. Cards without a theme use the accent color above. Preview uses sample data.</p>
+      <p class="muted">Set an occasion on each card, from the card's own page. That card's recipient then sees the theme's colors, headline
+      and pixel art, even before they press the button. Cards without one use the accent color above. These previews use sample data.</p>
       <div class="occasions">${occasions.map(item => `<div class="occasion"><div class="occasion-art oc-${item.id}">${spriteSvg(item.sprite)}</div>
         <strong>${escapeHtml(item.name)}</strong>
         <a class="btn btn-secondary btn-sm" href="/admin/preview/${item.id}">Preview</a></div>`).join('')}</div></section>`;

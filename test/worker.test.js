@@ -386,7 +386,7 @@ test('occasion theme data is valid, readable and drawable', async () => {
   }
 });
 
-test('a card’s occasion theme shows to its recipient only while the card is active, and clearing removes it', async t => {
+test('a card’s occasion theme saves on its own, shows only while the card is active, and clearing removes it', async t => {
   const origin = 'https://gift.example.test';
   const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
   const database = new DatabaseSync(':memory:');
@@ -400,30 +400,40 @@ test('a card’s occasion theme shows to its recipient only while the card is ac
     body: form ? new URLSearchParams(form) : undefined,
   }), env);
   const newCard = async label => (await call('/admin', { form: { label } })).headers.get('Location');
-  const gift = (code, extra) => ({ retailer: 'Example', value: '$10 USD', code, pin: '', url: 'https://example.com/', message: '', ...extra });
+  const gift = code => ({ retailer: 'Example', value: '$10 USD', code, pin: '', url: 'https://example.com/', message: '' });
   const themeRows = () => database.prepare("SELECT key, value FROM settings WHERE key LIKE 'theme:%'").all();
+  const setTheme = (path, theme) => call(path, { form: { action: 'theme', theme } });
+  const card = id => database.prepare('SELECT active, revision FROM cards WHERE id = ?').get(id);
 
   const a = await newCard('A');
   const b = await newCard('B');
   const idA = a.split('/').pop();
   const idB = b.split('/').pop();
 
-  // Unknown occasions are refused; known ones are saved with the gift.
-  assert.equal((await call(a, { form: { ...gift('CODE-A', { theme: 'nope' }), action: 'save', revision: '0' } })).status, 400);
-  assert.equal((await call(a, { form: { ...gift('CODE-A', { theme: 'christmas' }), action: 'save', revision: '0' } })).status, 303);
-  assert.match(await (await call(a)).text(), /<option value="christmas" selected>Christmas<\/option>/);
+  // The picker lives on the card page: Classic plus every occasion, with the current choice checked.
+  const form = await (await call(a)).text();
+  assert.equal(form.match(/type="radio" name="theme"/g).length, 9);
+  assert.match(form, /name="theme" value="" checked/);
+  assert.doesNotMatch(form.split('Gift details')[1], /name="theme"/, 'not part of the gift form');
 
-  // While the card is inactive its link looks exactly like an unknown one: no themed colors, so nothing leaks.
-  const unknown = await (await call('/g/' + 'Z'.repeat(22), { signedIn: false })).text();
-  const inactive = await call('/g/' + idA, { signedIn: false });
-  assert.equal(inactive.status, 404);
-  assert.equal((await inactive.text()).replace(/nonce="[^"]*"/g, ''), unknown.replace(/nonce="[^"]*"/g, ''));
+  // Unknown occasions are refused; a known one saves without touching the gift or the revision.
+  assert.equal((await setTheme(a, 'nope')).status, 400);
+  assert.equal((await call(a, { form: { ...gift('CODE-A'), action: 'save', revision: '0' } })).status, 303);
+  assert.equal((await call(a, { form: { action: 'activate', revision: '1' } })).status, 303);
+  assert.deepEqual({ ...card(idA) }, { active: 1, revision: 2 });
+  assert.equal((await setTheme(a, 'christmas')).status, 303);
+  assert.deepEqual({ ...card(idA) }, { active: 1, revision: 2 }, 'theme change keeps the card live and the revision');
+  assert.match(await (await call(a)).text(), /name="theme" value="christmas" checked/);
+  assert.equal((await setTheme(a, 'christmas')).status, 303, 'a stale page can still change the theme');
+
+  // Themes are admin-only to change and need the same-origin check.
+  assert.equal((await worker.fetch(new Request(origin + a, { method: 'POST', headers: { Origin: origin }, body: new URLSearchParams({ action: 'theme', theme: 'birthday' }) }), env)).status, 401);
+  assert.equal((await worker.fetch(new Request(origin + a, { method: 'POST', headers: { ...auth, Origin: 'https://evil.example' }, body: new URLSearchParams({ action: 'theme', theme: 'birthday' }) }), env)).status, 403);
+  assert.deepEqual(themeRows().map(row => row.value), ['christmas']);
 
   // Active: the themed prompt before the reveal, then the themed gift.
-  assert.equal((await call(a, { form: { action: 'activate', revision: '1' } })).status, 303);
   const prompt = await (await call('/g/' + idA, { signedIn: false })).text();
   assert.match(prompt, /Merry Christmas!/);
-  assert.match(prompt, /Tap the button to open your present\./);
   assert.match(prompt, /--accent:#b91c1c;/);
   assert.match(prompt, /class="mark mark-art"/);
   const revealed = await (await call('/g/' + idA, { signedIn: false, method: 'POST', form: {} })).text();
@@ -431,32 +441,41 @@ test('a card’s occasion theme shows to its recipient only while the card is ac
   assert.match(revealed, /class="ticket-deco"/);
   assert.doesNotMatch(prompt + revealed, /\sstyle="/, 'no inline style attributes (the policy forbids them)');
 
-  // A card without a theme is untouched, and saving without a theme field keeps the existing choice.
+  // While the card is inactive its link looks exactly like an unknown one: no themed colors, so nothing leaks.
+  assert.equal((await call(a, { form: { action: 'deactivate', revision: '2' } })).status, 303);
+  const unknown = await (await call('/g/' + 'Z'.repeat(22), { signedIn: false })).text();
+  const inactive = await call('/g/' + idA, { signedIn: false });
+  assert.equal(inactive.status, 404);
+  assert.equal((await inactive.text()).replace(/nonce="[^"]*"/g, ''), unknown.replace(/nonce="[^"]*"/g, ''));
+
+  // A card without a theme is untouched, and saving the gift keeps the theme.
   assert.equal((await call(b, { form: { ...gift('CODE-B'), action: 'save', revision: '0' } })).status, 303);
   assert.equal((await call(b, { form: { action: 'activate', revision: '1' } })).status, 303);
   const plain = await (await call('/g/' + idB, { signedIn: false })).text();
   assert.match(plain, /You have a gift/);
   assert.match(plain, /--accent:#5b5bd6;/);
   assert.doesNotMatch(plain, /class="ticket-deco"|class="mark mark-art"/);
-  assert.equal((await call(a, { form: { ...gift('CODE-A'), action: 'save', revision: '2' } })).status, 303);
+  assert.equal((await call(a, { form: { ...gift('CODE-A2'), action: 'save', revision: '3' } })).status, 303);
   assert.deepEqual(themeRows().map(row => row.value), ['christmas']);
 
-  // Switching to another occasion, then back to Classic (empty choice).
-  assert.equal((await call(a, { form: { ...gift('CODE-A', { theme: 'birthday' }), action: 'save', revision: '3' } })).status, 303);
+  // Switching occasion, then back to Classic (empty choice).
+  assert.equal((await setTheme(a, 'birthday')).status, 303);
   assert.equal((await call(a, { form: { action: 'activate', revision: '4' } })).status, 303);
   assert.match(await (await call('/g/' + idA, { signedIn: false })).text(), /Happy Birthday!/);
-  assert.equal((await call(a, { form: { ...gift('CODE-A', { theme: '' }), action: 'save', revision: '5' } })).status, 303);
+  assert.equal((await setTheme(a, '')).status, 303);
   assert.deepEqual(themeRows(), []);
 
   // Clearing a card removes its theme along with the gift.
-  assert.equal((await call(a, { form: { ...gift('CODE-A', { theme: 'halloween' }), action: 'save', revision: '6' } })).status, 303);
+  assert.equal((await setTheme(a, 'halloween')).status, 303);
   assert.equal(themeRows().length, 1);
-  assert.equal((await call(a, { form: { action: 'clear', revision: '7' } })).status, 303);
+  assert.equal((await call(a, { form: { action: 'clear', revision: '5' } })).status, 303);
   assert.deepEqual(themeRows(), []);
 
-  // Per-card themes are not site-wide settings: they never change the Settings page or other cards.
-  assert.match(await (await call('/admin/settings')).text(), /the default: <code>#5b5bd6<\/code>/);
-  assert.equal((await (await call('/admin/settings')).text()).match(/class="occasion-art oc-/g).length, 8);
+  // Per-card themes are not site-wide settings: the Settings page is only a gallery of previews.
+  const settings = await (await call('/admin/settings')).text();
+  assert.match(settings, /the default: <code>#5b5bd6<\/code>/);
+  assert.equal(settings.match(/class="occasion-art oc-/g).length, 8);
+  assert.doesNotMatch(settings, /name="theme"/);
 });
 
 test('theme previews are admin-only, use sample data and never touch real gifts', async t => {

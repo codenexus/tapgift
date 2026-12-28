@@ -151,6 +151,13 @@ ${presetColors.map(([, hex], index) => `.sw-${index}{--dot:${hex}}`).join('')}
 .occasion-art svg{width:3.1rem;height:3.1rem}
 .occasion strong{font-size:.95rem}
 ${occasions.map(o => `.oc-${o.id}{--oc:${o.accent};--oc-end:${o.end};--oc-ink:${o.ink}}`).join('')}
+.pick .occasion{position:relative;cursor:pointer;font-weight:400}
+.pick input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0;border:0}
+.pick .occasion-art{border:2px solid transparent;transition:box-shadow .12s}
+.pick input:checked+.occasion-art{box-shadow:0 0 0 3px var(--surface),0 0 0 6px var(--accent-text)}
+.pick input:focus-visible+.occasion-art{outline:3px solid var(--accent-text);outline-offset:3px}
+.pick .occasion:hover .occasion-art{filter:brightness(1.08)}
+.oc-classic{--oc:var(--accent);--oc-end:var(--accent-end);--oc-ink:var(--accent-ink)}
 .ticket-deco{display:flex;justify-content:center;gap:.8rem;padding:.9rem 1rem 0;opacity:.3}
 .ticket-deco svg{width:1.05rem;height:1.05rem}
 .mark-art{width:4rem;height:4rem}

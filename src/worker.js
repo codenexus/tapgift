@@ -176,11 +176,15 @@ async function adminRoute(request, env, url, response) {
 
   const card = await db.prepare('SELECT * FROM cards WHERE id = ?').bind(id).first();
   if (!card) return response.html('Card unavailable', '', 404);
-  if (String(card.revision) !== form.get('revision')) return outdated(response, id);
-
   const action = form.get('action');
-  const occasion = form.has('theme') ? textField(form, 'theme', 40) : undefined;
-  if (occasion && !occasionById(occasion)) throw new InputError('Choose an occasion from the list.');
+  // The occasion theme is the card's look, not part of the gift: it saves on its own and never deactivates the card.
+  if (action === 'theme') {
+    const occasion = textField(form, 'theme', 40);
+    if (occasion && !occasionById(occasion)) throw new InputError('Choose an occasion from the list.');
+    await saveCardOccasion(db, id, occasion);
+    return response.redirect('/admin/' + id);
+  }
+  if (String(card.revision) !== form.get('revision')) return outdated(response, id);
   let payload = card.gift;
   let active = 0;
   switch (action) {
@@ -207,7 +211,6 @@ async function adminRoute(request, env, url, response) {
   ).bind(payload, active, id, card.revision).run();
   if (!result.meta.changes) return outdated(response, id);
   if (action === 'clear') await saveCardOccasion(db, id, '');
-  else if (action === 'save' && occasion !== undefined) await saveCardOccasion(db, id, occasion);
   return response.redirect('/admin/' + id);
 }
 
