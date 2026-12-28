@@ -31,3 +31,7 @@ Polish for the public repository: added `SECURITY.md` (PR #6; private vulnerabil
 ## 2026-12-27
 
 Added sign-in throttling for password mode (`src/throttle.js`): 5 wrong passwords per client in 15 minutes returns 429 with `Retry-After`; success resets the count; first requests without credentials do not count; keys are salted hashes of the client IP; the table `auth_failures` is created by the Worker on first use (no migration), and database errors fail open so the owner cannot be locked out. Tests cover lock, reset, per-client isolation, expiry and fail-open; verified against a local workerd + D1 run. SECURITY.md updated. Not covered: a distributed attacker is limited only by the 32-character password minimum.
+
+## 2026-12-28
+
+Fixed: a trailing slash on admin URLs (`/admin/`, `/admin/<id>/`) showed "Page unavailable". Signed-in admins are now redirected (303) to the canonical path; unauthenticated requests still get the sign-in challenge first. Found when the browser landed on `/admin/` after sign-in.
