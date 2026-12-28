@@ -13,7 +13,8 @@ async function ensureTable(db) {
 export async function loadSettings(db) {
   try {
     await ensureTable(db);
-    const { results } = await db.prepare('SELECT key, value FROM settings').all();
+    // Per-card occasion themes are stored here too (keys start with "theme:"); they are not site-wide settings.
+    const { results } = await db.prepare("SELECT key, value FROM settings WHERE key NOT LIKE 'theme:%'").all();
     return Object.fromEntries(results.map(row => [row.key, row.value]));
   } catch {
     return {};
@@ -30,4 +31,21 @@ export async function saveSetting(db, key, value) {
 export async function deleteSetting(db, key) {
   await ensureTable(db);
   await db.prepare('DELETE FROM settings WHERE key = ?').bind(key).run();
+}
+
+// The occasion theme chosen for one physical card ('' when none). Stored unencrypted on purpose: it is not secret,
+// and the recipient page needs it before the gift is revealed.
+export async function loadCardOccasion(db, cardId) {
+  try {
+    await ensureTable(db);
+    const row = await db.prepare('SELECT value FROM settings WHERE key = ?').bind('theme:' + cardId).first();
+    return row?.value ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export async function saveCardOccasion(db, cardId, occasion) {
+  if (occasion) await saveSetting(db, 'theme:' + cardId, occasion);
+  else await deleteSetting(db, 'theme:' + cardId);
 }

@@ -1,4 +1,6 @@
+import { inkFor, isColor, mixWith } from './color.js';
 import { presetColors, styles } from './styles.js';
+import { occasionById, occasions, spriteSvg } from './templates.js';
 
 export function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({
@@ -12,33 +14,26 @@ function cleanText(value, max) {
   return typeof value === 'string' ? value.replace(/\p{Cc}/gu, '').trim().slice(0, max) : '';
 }
 
-// White or near-black text, whichever reads better on the accent color.
-function inkFor(hex) {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
-    .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#14130f' : '#ffffff';
-}
-
-const isColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
-const channels = hex => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16));
-const mixWith = (hex, target, share) => '#' + channels(hex)
-  .map((value, index) => Math.round(value * share + target[index] * (1 - share)).toString(16).padStart(2, '0')).join('');
-
 // Optional settings. SITE_NAME, ACCENT_COLOR (#rrggbb) and RECIPIENT_TITLE are plain Worker variables; an accent
-// color saved on the admin Settings page (`settings.accent`) takes precedence over ACCENT_COLOR.
-export function themeFrom(env = {}, settings = {}) {
+// color saved on the admin Settings page (`settings.accent`) takes precedence over ACCENT_COLOR. A card's occasion
+// theme (see templates.js) replaces the colors, headline and pixel art on the pages that card's recipient sees.
+export function themeFrom(env = {}, settings = {}, occasionId = '') {
   const saved = isColor(settings.accent) ? settings.accent.toLowerCase() : '';
   const configured = isColor(env.ACCENT_COLOR) ? env.ACCENT_COLOR.toLowerCase() : '';
-  const accent = saved || configured || defaultAccent;
+  const occasion = occasionById(occasionId);
+  const accent = occasion?.accent || saved || configured || defaultAccent;
   const ink = inkFor(accent);
   return {
     accent,
     ink,
     // The gift card fades to a darker shade under white text and a lighter one under dark text.
-    accentEnd: ink === '#ffffff' ? mixWith(accent, [0, 0, 0], 0.55) : mixWith(accent, [255, 255, 255], 0.6),
+    accentEnd: occasion?.end || (ink === '#ffffff' ? mixWith(accent, [0, 0, 0], 0.55) : mixWith(accent, [255, 255, 255], 0.6)),
     accentSource: saved ? 'saved' : configured ? 'environment' : 'default',
     siteName: cleanText(env.SITE_NAME, 40) || 'Tapgift',
-    recipientTitle: cleanText(env.RECIPIENT_TITLE, 80) || 'You have a gift',
+    recipientTitle: occasion?.headline || cleanText(env.RECIPIENT_TITLE, 80) || 'You have a gift',
+    prompt: occasion?.prompt || 'Tap the button when you’re ready to see it.',
+    sprite: occasion ? spriteSvg(occasion.sprite) : '',
+    occasionId: occasion?.id || '',
   };
 }
 
@@ -111,7 +106,7 @@ ${nav ? `<nav class="nav" aria-label="Admin"><a href="/admin"${current === 'card
     : '<span class="pill">Admin</span>'}</header>
 <main class="wrap stack">${back ? `<p class="crumb"><a href="${escapeHtml(back.href)}">← ${escapeHtml(back.label)}</a></p>` : ''}
 <div class="page-head"><h1>${t}</h1>${titleBadge}</div>${body}</main>`
-    : `<main class="wrap narrow public"><div class="mark">${giftIcon}</div><h1>${t}</h1>${body}</main>`;
+    : `<main class="wrap narrow public"><div class="mark${theme.sprite ? ' mark-art' : ''}">${theme.sprite || giftIcon}</div><h1>${t}</h1>${body}</main>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -120,8 +115,8 @@ ${nav ? `<nav class="nav" aria-label="Admin"><a href="/admin"${current === 'card
 ${scripts ? `<script nonce="${nonce}">${scripts}</script>` : ''}</body></html>`;
 }
 
-export function revealPrompt() {
-  return `<p class="lead">Tap the button when you’re ready to see it.</p>
+export function revealPrompt(theme = themeFrom()) {
+  return `<p class="lead">${escapeHtml(theme.prompt)}</p>
     <form method="post"><button class="btn-block">Reveal gift</button></form>`;
 }
 
@@ -133,12 +128,13 @@ export function alertPage(message) {
   return `<div class="alert" role="alert">${message}</div>`;
 }
 
-export function recipientGift(gift) {
+export function recipientGift(gift, theme = themeFrom()) {
   const copyField = (label, id, value) => `<div class="copy-field"><div class="copy-label">${label}</div>
     <div class="copy-box"><code id="${id}">${escapeHtml(value)}</code>
     <button type="button" class="btn-secondary btn-sm" data-copy="${id}">Copy ${id}</button></div></div>`;
   return `<div class="stack">
     <section class="ticket" aria-label="Gift card">
+      ${theme.sprite ? `<div class="ticket-deco" aria-hidden="true">${theme.sprite.repeat(7)}</div>` : ''}
       ${gift.image ? `<img alt="Gift card artwork" src="${escapeHtml(gift.image)}">` : ''}
       <div class="ticket-body">
         <h2 class="ticket-retailer">${escapeHtml(gift.retailer)}</h2>
@@ -182,7 +178,7 @@ const placeholders = {
   retailer: 'e.g. Amazon', value: 'e.g. $50.00 USD', url: 'https://', message: 'Optional note shown above the code',
 };
 
-export function adminCard(card, gift, publicUrl, previews = {}) {
+export function adminCard(card, gift, publicUrl, previews = {}, occasion = '') {
   const version = `<input type="hidden" name="revision" value="${card.revision}">`;
   const status = statusOf(card, Boolean(gift));
   const inputs = fields.map(([name, label, limit, required]) => {
@@ -213,6 +209,10 @@ export function adminCard(card, gift, publicUrl, previews = {}) {
     <section class="card"><h2>Gift details</h2>
       <p class="muted">Saving always deactivates the card so you can check the details before it goes live.</p>
       <form method="post" enctype="multipart/form-data" autocomplete="off">${version}${inputs}
+        <div class="field"><label for="theme">Occasion theme <span class="muted">(optional)</span></label>
+          <select id="theme" name="theme"><option value="">Classic (your accent color)</option>${occasions.map(item =>
+    `<option value="${item.id}"${item.id === occasion ? ' selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select>
+          <p class="hint">Changes the colors, headline and pixel art the recipient sees. <a href="/admin/settings">Preview the themes</a>.</p></div>
         <div class="field"><label for="image">Gift image <span class="muted">(optional)</span></label>
           <input id="image" type="file" name="image" accept="image/png,image/jpeg,image/webp">
           <p class="hint">PNG, JPEG or WebP, up to 256 KiB.</p></div>
@@ -248,5 +248,24 @@ export function settingsPage(theme, { saved = false } = {}) {
               placeholder="#5b5bd6" spellcheck="false"></div>
           <button>Save color</button></div></form>
       <form method="post" class="reset"><input type="hidden" name="action" value="reset">
-        <button class="btn-secondary btn-sm">Reset to default</button></form></section>`;
+        <button class="btn-secondary btn-sm">Reset to default</button></form></section>
+    <section class="card"><h2>Occasion themes</h2>
+      <p class="muted">Give a card an occasion in its details and the recipient sees that theme's colors, headline and pixel art,
+      even before they press the button. Cards without a theme use the accent color above. Preview uses sample data.</p>
+      <div class="occasions">${occasions.map(item => `<div class="occasion"><div class="occasion-art oc-${item.id}">${spriteSvg(item.sprite)}</div>
+        <strong>${escapeHtml(item.name)}</strong>
+        <a class="btn btn-secondary btn-sm" href="/admin/preview/${item.id}">Preview</a></div>`).join('')}</div></section>`;
+}
+
+// Shown at /admin/preview/<occasion>: the recipient pages with sample data, so a theme can be judged without a real gift.
+export function previewPage(theme) {
+  const sample = {
+    retailer: 'Example Store', value: '$25.00 USD', code: 'SAMPLE-1234-5678', pin: '0000',
+    url: 'https://example.com/', message: 'This is a sample message.',
+  };
+  return `<p class="note-box">Preview with sample data. Nothing here is a real gift. <a href="/admin/settings">Back to Settings</a></p>
+    <p class="lead">${escapeHtml(theme.prompt)}</p>
+    <button type="button" class="btn-block" disabled>Reveal gift</button>
+    <p class="note-box">After the recipient taps the button:</p>
+    ${recipientGift(sample, theme)}`;
 }

@@ -99,6 +99,10 @@ The interface is one hand-written stylesheet ([src/styles.js](src/styles.js)) wi
 
 **Change the accent color from the admin.** Open **Settings** in the admin top bar. Pick one of eight presets (applied at once) or any custom color. The page previews a custom color as you choose, and nothing changes for visitors until you save. A color saved there wins over `ACCENT_COLOR` below, and **Reset to default** removes it. Saved settings live in a small `settings` table that the Worker creates in your D1 database on first use, so there is nothing to migrate.
 
+**Give a card an occasion.** Each card has an optional **Occasion theme** (Christmas, Birthday, Valentine's Day, Halloween, New Year's, Thanksgiving, Anniversary, Congratulations). The recipient then sees that theme's colors, headline and a small pixel-art icon, both before and after they press the button; cards without one keep your accent color. **Settings** has a gallery with a **Preview** for each theme that uses sample data, so you can judge it without a real gift. The choice is stored per card, is not secret, and only shows while the card is active, so an inactive link still looks exactly like an unknown one. Saving the gift form without touching the dropdown keeps the choice, and clearing the card removes it. A theme overrides `RECIPIENT_TITLE` and the accent color on that card's pages only.
+
+To add your own, copy an entry in [src/templates.js](src/templates.js): an id, two colors, a headline, a prompt and a pixel-art sprite drawn with `#` and `.`. The tests check that every theme has readable text contrast, a rectangular sprite and a unique id.
+
 Three optional Worker variables also change the look without editing code. Set them as plain variables (not secrets) in `wrangler.jsonc`, or as build variables with the Git integration:
 
 | Variable | Effect | Default |
