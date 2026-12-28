@@ -1,10 +1,11 @@
-import { adminCard, adminList, fields, page, recipientGift } from './pages.js';
+import {
+  adminCard, adminList, alertPage, fields, page, recipientGift, revealPrompt, statusBadge, themeFrom, unavailablePage,
+} from './pages.js';
 import { qrSvg } from './qr.js';
 import { decryptGift, encryptGift, isAdmin, randomId } from './security.js';
 
 const maxImage = 256 * 1024;
 const maxForm = maxImage + 16 * 1024;
-const recipientTitle = 'Fine. Here’s your actual gift.';
 const idPattern = '[A-Za-z0-9_-]{22}';
 const adminPattern = new RegExp(`^/admin/(${idPattern})(/qr\\.svg)?$`);
 const giftPattern = new RegExp(`^/g/(${idPattern})$`);
@@ -62,7 +63,7 @@ async function readGift(form, current) {
   return gift;
 }
 
-function createResponder(admin) {
+function createResponder(admin, theme) {
   const nonce = randomId();
   const headers = {
     'Cache-Control': 'no-store, private',
@@ -73,8 +74,9 @@ function createResponder(admin) {
     'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
   };
   return {
-    html(title, body, status = 200, copy = false, extraHeaders = {}) {
-      return new Response(page(title, body, nonce, copy), {
+    theme,
+    html(title, body, status = 200, extraHeaders = {}, options = {}) {
+      return new Response(page({ title, body, nonce, theme, admin, ...options }), {
         status, headers: { ...headers, ...extraHeaders, 'Content-Type': 'text/html; charset=utf-8' },
       });
     },
@@ -95,7 +97,7 @@ function createResponder(admin) {
 async function adminRoute(request, env, url, response) {
   if (!await isAdmin(request, env)) {
     if (env.ADMIN_PASSWORD) {
-      return response.html('Sign-in required', '', 401, false, {
+      return response.html('Sign-in required', '', 401, {
         'WWW-Authenticate': 'Basic realm="Tapgift admin", charset="UTF-8"',
       });
     }
@@ -118,7 +120,9 @@ async function adminRoute(request, env, url, response) {
     const publicUrl = new URL('/g/' + id, env.PUBLIC_ORIGIN).href;
     if (svg) return response.svg(publicUrl);
     const gift = card.gift && await decryptGift(card.gift, id, env.GIFT_KEY);
-    return response.html(card.label, adminCard(card, gift, publicUrl));
+    return response.html(card.label, adminCard(card, gift, publicUrl), 200, {}, {
+      back: { href: '/admin', label: 'All cards' }, badge: statusBadge(card, Boolean(gift)),
+    });
   }
 
   if (request.method !== 'POST' || svg) return response.html('Method unavailable', '', 405);
@@ -163,39 +167,40 @@ async function adminRoute(request, env, url, response) {
 }
 
 function outdated(response, id) {
-  return response.html('Card changed', `<p><a href="/admin/${id}">Reload the card</a> to see the current details.</p>`, 409);
+  return response.html('Card changed', alertPage(`This card was changed somewhere else. <a href="/admin/${id}">Reload the card</a> to see the current details.`), 409);
 }
 
 async function recipientRoute(request, env, id, response) {
   if (request.method === 'GET') {
     const card = await env.DB.prepare('SELECT 1 FROM cards WHERE id = ? AND active = 1').bind(id).first();
     if (!card) return unavailable(response);
-    return response.html(recipientTitle, '<form method="post"><button>Reveal gift</button></form>');
+    return response.html(response.theme.recipientTitle, revealPrompt());
   }
   if (request.method !== 'POST') return response.html('Method unavailable', '', 405);
   const card = await env.DB.prepare('SELECT gift FROM cards WHERE id = ? AND active = 1').bind(id).first();
   if (!card) return unavailable(response);
   const gift = await decryptGift(card.gift, id, env.GIFT_KEY);
-  return response.html(recipientTitle, recipientGift(gift), 200, true);
+  return response.html(response.theme.recipientTitle, recipientGift(gift));
 }
 
 function unavailable(response) {
-  return response.html('Gift unavailable', '<p>There’s no active gift at this link right now.</p>', 404);
+  return response.html('Gift unavailable', unavailablePage(), 404);
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const admin = url.pathname === '/admin' || url.pathname.startsWith('/admin/');
-    const response = createResponder(admin);
+    const response = createResponder(admin, themeFrom(env));
     if (url.origin !== env.PUBLIC_ORIGIN || url.protocol !== 'https:') return unavailable(response);
     try {
       if (admin) return await adminRoute(request, env, url, response);
       const gift = giftPattern.exec(url.pathname);
       return gift ? await recipientRoute(request, env, gift[1], response) : unavailable(response);
     } catch (error) {
-      if (error instanceof InputError) return response.html('Check your entry', `<p>${error.message}</p>`, 400);
-      return response.html('Temporarily unavailable', '<p>Please try again shortly.</p>', 503);
+      if (error instanceof InputError) return response.html('Check your entry', alertPage(error.message), 400, {},
+        admin ? { back: { href: '/admin', label: 'All cards' } } : {});
+      return response.html('Temporarily unavailable', alertPage('Please try again shortly.'), 503);
     }
   },
 };

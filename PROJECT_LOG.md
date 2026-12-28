@@ -15,3 +15,7 @@ Verified the CodeNexus Cloudflare zone and provisioned its Gagcard D1 database. 
 ## 2026-12-27
 
 Renamed the project from Gagcard to Tapgift: repository (codenexus/tapgift), package, docs, default Worker and D1 names, download file name and the `TAPGIFT_ADMIN_AUTH` build variable. `configure:build` still honors the old `GAGCARD_ADMIN_AUTH` and accepts optional `WORKER_NAME` and `D1_DATABASE_NAME`, so the existing deployment (Worker and D1 still named `gagcard`) keeps building once those two are set.
+
+## 2026-12-27
+
+Redesigned the interface with one hand-written stylesheet (`src/styles.js`): design tokens, light and dark mode, mobile first, system fonts and inline SVG only, so the strict Content-Security-Policy is unchanged. New admin layout (top bar, card list with status badges, sectioned card editor, confirm before clearing a gift) and a redesigned recipient page. Added optional variables `SITE_NAME`, `ACCENT_COLOR` and `RECIPIENT_TITLE`. The old recipient headline is no longer the default; set `RECIPIENT_TITLE` to keep a custom one. Verified in headless Chromium under the real CSP: no violations, copy button and clear confirmation work. Screenshots in the README are still to do.
