@@ -184,6 +184,10 @@ ${occasions.map(o => `.oc-${o.id}{--oc:${o.accent};--oc-end:${o.end};--oc-ink:${
 .icon-link:hover{background:var(--surface-2);color:var(--text)}
 .icon-link[aria-current=page]{background:var(--surface-2);color:var(--text)}
 .icon-link svg{width:1.15rem;height:1.15rem}
+.top-actions form{margin:0}
+button.icon-link{min-height:2.25rem;padding:0;background:transparent;font-weight:400}
+button.icon-link:hover{filter:none}
+.login-card{margin-top:1.25rem}
 .top-actions{display:flex;align-items:center;gap:.75rem}
 .public-toggle{position:fixed;top:.75rem;right:.75rem;background:var(--surface)}
 

@@ -1,5 +1,5 @@
 import {
-  adminCard, adminList, alertPage, fields, page, previewPage, recipientGift, revealPrompt, settingsPage, statusBadge,
+  adminCard, adminList, alertPage, fields, loginPage, page, previewPage, recipientGift, revealPrompt, settingsPage, statusBadge,
   themeFrom, unavailablePage,
 } from './pages.js';
 import {
@@ -7,7 +7,10 @@ import {
 } from './settings.js';
 import { occasionById } from './templates.js';
 import { qrSvg } from './qr.js';
-import { decryptGift, encryptGift, isAdmin, randomId } from './security.js';
+import {
+  clearedSessionCookieHeader, createSession, decryptGift, encryptGift, hasSession, isAdmin, passwordMatches, randomId,
+  sessionCookieHeader,
+} from './security.js';
 import { clearFailures, clientKey, failureState, recordFailure } from './throttle.js';
 
 const maxImage = 256 * 1024;
@@ -81,18 +84,19 @@ function createResponder(admin, env, settings) {
     'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
   };
   let nav = false;
+  let signOut = false;
   return {
     get theme() { return theme; },
     // Only call this for a card that is active: a themed page for an inactive card would reveal that the link is real.
     useOccasion(id) { theme = themeFrom(env, settings, id); },
-    showNav() { nav = true; },
+    showNav(withSignOut = false) { nav = true; signOut = withSignOut; },
     html(title, body, status = 200, extraHeaders = {}, options = {}) {
-      return new Response(page({ title, body, nonce, theme, admin, nav, ...options }), {
+      return new Response(page({ title, body, nonce, theme, admin, nav, signOut, ...options }), {
         status, headers: { ...headers, ...extraHeaders, 'Content-Type': 'text/html; charset=utf-8' },
       });
     },
-    redirect(location) {
-      return new Response(null, { status: 303, headers: { ...headers, Location: location } });
+    redirect(location, extraHeaders = {}) {
+      return new Response(null, { status: 303, headers: { ...headers, ...extraHeaders, Location: location } });
     },
     svg(value, style = 'standard') {
       return new Response(qrSvg(value, style), {
@@ -105,28 +109,61 @@ function createResponder(admin, env, settings) {
   };
 }
 
+const signInPage = (response, error, status = 200) => response.html('Sign in', loginPage({ error }), status, {}, { login: true });
+
+async function loginRoute(request, env, url, response, { key, session }) {
+  if (session) return response.redirect('/admin');
+  if (request.method === 'GET') return signInPage(response);
+  if (request.method !== 'POST') return response.html('Method unavailable', '', 405);
+  if (request.headers.get('Origin') !== url.origin) return response.html('Request blocked', '', 403);
+  const form = await readForm(request);
+  const username = form.get('username');
+  // Both checks always run so a wrong username takes as long as a wrong password.
+  const passwordOk = await passwordMatches(form.get('password'), env.ADMIN_PASSWORD);
+  if (username !== 'admin' || !passwordOk) {
+    await recordFailure(env.DB, key);
+    return signInPage(response, 'That username or password is not right.', 401);
+  }
+  await clearFailures(env.DB, key);
+  return response.redirect('/admin', { 'Set-Cookie': sessionCookieHeader(await createSession(env.ADMIN_PASSWORD)) });
+}
+
+function logoutRoute(request, url, response) {
+  if (request.method !== 'POST') return response.redirect('/admin/login');
+  if (request.headers.get('Origin') !== url.origin) return response.html('Request blocked', '', 403);
+  return response.redirect('/admin/login', { 'Set-Cookie': clearedSessionCookieHeader });
+}
+
 async function adminRoute(request, env, url, response) {
   const passwordMode = Boolean(env.ADMIN_PASSWORD);
+  // A valid session cookie is a signed token that cannot be guessed, so it is never throttled; only sign-in attempts are.
+  const session = passwordMode && await hasSession(request, env.ADMIN_PASSWORD);
   const key = passwordMode ? await clientKey(request, env.ADMIN_PASSWORD) : '';
-  const state = passwordMode ? await failureState(env.DB, key) : { wait: 0, failures: 0 };
+  const state = passwordMode && !session ? await failureState(env.DB, key) : { wait: 0, failures: 0 };
   if (state.wait) {
     const minutes = Math.ceil(state.wait / 60);
     return response.html('Too many attempts', alertPage(
       `Too many failed sign-in attempts. Try again in about ${minutes} minute${minutes === 1 ? '' : 's'}.`,
     ), 429, { 'Retry-After': String(state.wait) });
   }
-  if (!await isAdmin(request, env)) {
+  if (passwordMode && url.pathname === '/admin/login') return loginRoute(request, env, url, response, { key, session });
+  if (passwordMode && url.pathname === '/admin/logout') return logoutRoute(request, url, response);
+  if (!session && !await isAdmin(request, env)) {
     if (passwordMode) {
-      // The browser's first request carries no credentials; only a wrong password counts as a failure.
-      if (request.headers.has('Authorization')) await recordFailure(env.DB, key);
-      return response.html('Sign-in required', '', 401, {
-        'WWW-Authenticate': 'Basic realm="Tapgift admin", charset="UTF-8"',
-      });
+      // Scripts can still send HTTP Basic credentials; a wrong password counts as a failure. People get the sign-in page.
+      if (request.headers.has('Authorization')) {
+        await recordFailure(env.DB, key);
+        return response.html('Sign-in required', '', 401, {
+          'WWW-Authenticate': 'Basic realm="Tapgift admin", charset="UTF-8"',
+        });
+      }
+      if (request.method === 'GET') return response.redirect('/admin/login');
+      return response.html('Session expired', alertPage('Your session has expired. <a href="/admin/login">Sign in again</a>.'), 401);
     }
     return response.html('Sign-in required', '', 403);
   }
   if (state.failures) await clearFailures(env.DB, key);
-  response.showNav();
+  response.showNav(session);
   // A trailing slash (a bookmark, autocomplete or a typo) should land on the page, not on an error.
   if (request.method === 'GET' && url.pathname.length > 1 && url.pathname.endsWith('/')) {
     return response.redirect(url.pathname.replace(/\/+$/, '') + url.search);

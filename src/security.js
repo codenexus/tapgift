@@ -90,14 +90,66 @@ async function verifyAdminPassword(request, password) {
   try {
     const credentials = atob(header.slice(6));
     if (!credentials.startsWith('admin:')) return false;
-    const submitted = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(credentials.slice(6))));
-    const expected = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(password)));
-    let different = 0;
-    for (let index = 0; index < expected.length; index++) {
-      different |= submitted[index] ^ expected[index];
-    }
-    return different === 0;
+    return await passwordMatches(credentials.slice(6), password);
   } catch {
     return false;
   }
 }
+
+// Compares SHA-256 digests of both values so the comparison time does not depend on where they differ.
+export async function passwordMatches(candidate, password) {
+  if (password.length < 32 || typeof candidate !== 'string' || candidate.length > 1024) return false;
+  const submitted = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(candidate)));
+  const expected = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(password)));
+  let different = 0;
+  for (let index = 0; index < expected.length; index++) {
+    different |= submitted[index] ^ expected[index];
+  }
+  return different === 0;
+}
+
+// Sign-in sessions (password mode). The cookie holds only an expiry time and an HMAC of it, keyed from ADMIN_PASSWORD,
+// so there is nothing to store and changing the password signs every session out. `__Host-` makes browsers insist on
+// Secure, Path=/ and no Domain, so another subdomain cannot plant a cookie.
+export const sessionSeconds = 7 * 24 * 60 * 60;
+export const sessionCookie = '__Host-tapgift-session';
+
+async function sessionKey(password) {
+  const raw = await crypto.subtle.digest('SHA-256', encoder.encode('tapgift-session-v1|' + password));
+  return crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+
+export async function createSession(password, now = Date.now()) {
+  if (password.length < 32) throw new Error('ADMIN_PASSWORD is too short');
+  const expires = Math.floor(now / 1000) + sessionSeconds;
+  const signature = await crypto.subtle.sign('HMAC', await sessionKey(password), encoder.encode('session|' + expires));
+  return `v1.${expires}.${base64url(new Uint8Array(signature))}`;
+}
+
+export async function verifySession(token, password, now = Date.now()) {
+  const match = /^v1\.(\d{1,12})\.([\w-]{43})$/.exec(token || '');
+  if (!match || !password || password.length < 32) return false;
+  const expires = Number(match[1]);
+  const seconds = now / 1000;
+  if (expires <= seconds || expires > seconds + sessionSeconds + 60) return false;
+  try {
+    return await crypto.subtle.verify('HMAC', await sessionKey(password),
+      Uint8Array.fromBase64(match[2], { alphabet: 'base64url' }), encoder.encode('session|' + expires));
+  } catch {
+    return false;
+  }
+}
+
+export function sessionFrom(request) {
+  for (const part of (request.headers.get('Cookie') || '').split(';')) {
+    const [name, ...value] = part.trim().split('=');
+    if (name === sessionCookie) return value.join('=');
+  }
+  return '';
+}
+
+export const hasSession = (request, password) => verifySession(sessionFrom(request), password);
+
+export const sessionCookieHeader = token =>
+  `${sessionCookie}=${token}; Max-Age=${sessionSeconds}; Path=/; HttpOnly; Secure; SameSite=Strict`;
+export const clearedSessionCookieHeader = `${sessionCookie}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`;
