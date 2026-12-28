@@ -7,8 +7,8 @@ import { base64url } from '../src/security.js';
 
 test('an authorized admin can reuse a card without changing its QR', async t => {
   const origin = 'https://gift.example.test';
-  const issuer = 'https://gagcard-test.cloudflareaccess.com';
-  const audience = 'gagcard-test-application';
+  const issuer = 'https://tapgift-test.cloudflareaccess.com';
+  const audience = 'tapgift-test-application';
   const encoder = new TextEncoder();
   const { privateKey, publicKey } = await crypto.subtle.generateKey({
     name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048,

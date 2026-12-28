@@ -85,7 +85,7 @@ function createResponder(admin) {
       return new Response(qrSvg(value), {
         headers: {
           ...headers, 'Content-Type': 'image/svg+xml',
-          'Content-Disposition': 'attachment; filename="gagcard-qr.svg"',
+          'Content-Disposition': 'attachment; filename="tapgift-qr.svg"',
         },
       });
     },
@@ -96,7 +96,7 @@ async function adminRoute(request, env, url, response) {
   if (!await isAdmin(request, env)) {
     if (env.ADMIN_PASSWORD) {
       return response.html('Sign-in required', '', 401, false, {
-        'WWW-Authenticate': 'Basic realm="Gagcard admin", charset="UTF-8"',
+        'WWW-Authenticate': 'Basic realm="Tapgift admin", charset="UTF-8"',
       });
     }
     return response.html('Sign-in required', '', 403);

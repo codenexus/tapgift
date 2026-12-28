@@ -11,3 +11,7 @@ Added a Workers Builds deployment path that follows the existing CodeNexus site'
 ## 2026-12-25
 
 Verified the CodeNexus Cloudflare zone and provisioned its Gagcard D1 database. Added an HTTPS password option for the admin after the account rejected creation of an Access application. Retained Access support for installations that can provision it.
+
+## 2026-12-27
+
+Renamed the project from Gagcard to Tapgift: repository (codenexus/tapgift), package, docs, default Worker and D1 names, download file name and the `TAPGIFT_ADMIN_AUTH` build variable. `configure:build` still honors the old `GAGCARD_ADMIN_AUTH` and accepts optional `WORKER_NAME` and `D1_DATABASE_NAME`, so the existing deployment (Worker and D1 still named `gagcard`) keeps building once those two are set.
