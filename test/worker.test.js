@@ -209,3 +209,26 @@ test('a database error never locks the owner out of the admin', async () => {
     ? broken.prepare() : { all: async () => ({ results: [] }) }) } });
   assert.equal(response.status, 200);
 });
+
+test('admin paths with a trailing slash redirect to the canonical page', async t => {
+  const origin = 'https://gift.example.test';
+  const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  database.exec(readFileSync(new URL('../migrations/0001_cards.sql', import.meta.url), 'utf8'));
+  const env = { PUBLIC_ORIGIN: origin, ADMIN_PASSWORD: password, DB: d1(database) };
+  const get = (path, secret = password) => worker.fetch(new Request(origin + path, {
+    redirect: 'manual', headers: secret ? { Authorization: 'Basic ' + btoa('admin:' + secret) } : {},
+  }), env);
+  const id = 'A'.repeat(22);
+
+  for (const [from, to] of [['/admin/', '/admin'], ['/admin//', '/admin'], [`/admin/${id}/`, `/admin/${id}`]]) {
+    const response = await get(from);
+    assert.equal(response.status, 303, from);
+    assert.equal(response.headers.get('Location'), to);
+  }
+  assert.equal((await get('/admin')).status, 200);
+  // Redirects are only for signed-in admins; everyone else still gets the sign-in challenge.
+  assert.equal((await get('/admin/', null)).status, 401);
+  assert.equal((await get('/admin/', 'wrong')).status, 401);
+});

@@ -116,6 +116,10 @@ async function adminRoute(request, env, url, response) {
     return response.html('Sign-in required', '', 403);
   }
   if (state.failures) await clearFailures(env.DB, key);
+  // A trailing slash (a bookmark, autocomplete or a typo) should land on the page, not on an error.
+  if (request.method === 'GET' && url.pathname.length > 1 && url.pathname.endsWith('/')) {
+    return response.redirect(url.pathname.replace(/\/+$/, '') + url.search);
+  }
   const creating = url.pathname === '/admin';
   const match = adminPattern.exec(url.pathname);
   if (!creating && !match) return response.html('Page unavailable', '', 404);
