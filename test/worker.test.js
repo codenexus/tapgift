@@ -232,3 +232,58 @@ test('admin paths with a trailing slash redirect to the canonical page', async t
   assert.equal((await get('/admin/', null)).status, 401);
   assert.equal((await get('/admin/', 'wrong')).status, 401);
 });
+
+test('the standard QR code never changes, and the invader style is a denser variant of the same link', async () => {
+  const { createHash } = await import('node:crypto');
+  const { qrSvg } = await import('../src/qr.js');
+  const link = 'https://gift.example.test/g/AAAAAAAAAAAAAAAAAAAAAA';
+  // Printed cards depend on this exact output: if this hash changes, existing physical QR codes stop matching.
+  assert.equal(createHash('sha256').update(qrSvg(link)).digest('hex'),
+    'bbb878d0930d119aa8ea477f4d1d9390f497178998a513dcb3f1edd4726ac12e');
+  assert.equal(qrSvg(link, 'standard'), qrSvg(link));
+  assert.equal(qrSvg(link, 'unknown'), qrSvg(link));
+  const size = svg => Number(/viewBox="0 0 (\d+)/.exec(svg)[1]);
+  const invader = qrSvg(link, 'invader');
+  assert.ok(size(invader) > size(qrSvg(link)), 'invader uses higher error correction, so more modules');
+  assert.notEqual(invader, qrSvg(link));
+  assert.equal(invader, qrSvg(link, 'invader'));
+  assert.match(invader, /^<svg [^>]*viewBox="0 0 \d+ \d+"/);
+});
+
+test('the admin card page previews both QR styles inline and offers both downloads', async t => {
+  const origin = 'https://gift.example.test';
+  const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  database.exec(readFileSync(new URL('../migrations/0001_cards.sql', import.meta.url), 'utf8'));
+  const env = {
+    PUBLIC_ORIGIN: origin, ADMIN_PASSWORD: password, GIFT_KEY: crypto.getRandomValues(new Uint8Array(32)).toBase64(),
+    DB: d1(database),
+  };
+  const auth = { Authorization: 'Basic ' + btoa('admin:' + password) };
+  const call = (path, init = {}, signedIn = true) => worker.fetch(new Request(origin + path, {
+    redirect: 'manual', ...init, headers: { ...(signedIn ? auth : {}), ...init.headers },
+  }), env);
+
+  const created = await call('/admin', {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'label=Preview',
+  });
+  const path = created.headers.get('Location');
+  const card = await (await call(path)).text();
+  assert.equal(card.match(/<svg /g).length - (card.match(/aria-hidden="true"/g) || []).length, 2, 'two QR previews');
+  assert.match(card, /aria-label="Standard QR code preview"/);
+  assert.match(card, /aria-label="Invader QR code preview"/);
+  assert.match(card, new RegExp(`href="${path}/qr\\.svg"`));
+  assert.match(card, new RegExp(`href="${path}/qr-invader\\.svg"`));
+  assert.doesNotMatch(card, /<img[^>]+qr/, 'previews are inline, because the policy only allows data: images');
+  assert.match((await call(path)).headers.get('Content-Security-Policy'), /img-src data:;/);
+
+  const plain = await call(path + '/qr.svg');
+  const invader = await call(path + '/qr-invader.svg');
+  assert.equal(plain.headers.get('Content-Type'), 'image/svg+xml');
+  assert.equal(invader.headers.get('Content-Type'), 'image/svg+xml');
+  assert.match(plain.headers.get('Content-Disposition'), /filename="tapgift-qr\.svg"/);
+  assert.match(invader.headers.get('Content-Disposition'), /filename="tapgift-qr-invader\.svg"/);
+  assert.notEqual(await plain.text(), await invader.text());
+  assert.equal((await call(path + '/qr-invader.svg', {}, false)).status, 401, 'downloads need sign-in');
+});

@@ -109,6 +109,13 @@ input[type=file]{padding:.45rem;min-height:0}
 .empty{text-align:center;color:var(--muted);padding:2rem 1rem;border:1px dashed var(--border);border-radius:var(--radius);background:var(--surface)}
 .empty p{margin:0}
 
+/* QR previews */
+.qr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:1.25rem;margin:1rem 0 1.25rem}
+.qr-item{display:flex;flex-direction:column;align-items:center;gap:.65rem;text-align:center}
+.qr-item .hint{margin:.15rem 0 0}
+.qr-frame{width:100%;max-width:13rem;padding:.6rem;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm)}
+.qr-frame svg{display:block;width:100%;height:auto}
+
 /* Alerts */
 .alert{padding:.85rem 1rem;border-radius:var(--radius-sm);border:1px solid color-mix(in srgb,var(--danger) 40%,transparent);
   background:var(--danger-bg);color:var(--danger);font-weight:550;margin-bottom:1rem}

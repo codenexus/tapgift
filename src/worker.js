@@ -8,7 +8,7 @@ import { clearFailures, clientKey, failureState, recordFailure } from './throttl
 const maxImage = 256 * 1024;
 const maxForm = maxImage + 16 * 1024;
 const idPattern = '[A-Za-z0-9_-]{22}';
-const adminPattern = new RegExp(`^/admin/(${idPattern})(/qr\\.svg)?$`);
+const adminPattern = new RegExp(`^/admin/(${idPattern})(/qr(?:-invader)?\\.svg)?$`);
 const giftPattern = new RegExp(`^/g/(${idPattern})$`);
 
 class InputError extends Error {}
@@ -84,11 +84,11 @@ function createResponder(admin, theme) {
     redirect(location) {
       return new Response(null, { status: 303, headers: { ...headers, Location: location } });
     },
-    svg(value) {
-      return new Response(qrSvg(value), {
+    svg(value, style = 'standard') {
+      return new Response(qrSvg(value, style), {
         headers: {
           ...headers, 'Content-Type': 'image/svg+xml',
-          'Content-Disposition': 'attachment; filename="tapgift-qr.svg"',
+          'Content-Disposition': `attachment; filename="tapgift-qr${style === 'invader' ? '-invader' : ''}.svg"`,
         },
       });
     },
@@ -135,9 +135,10 @@ async function adminRoute(request, env, url, response) {
     const card = await db.prepare('SELECT * FROM cards WHERE id = ?').bind(id).first();
     if (!card) return response.html('Card unavailable', '', 404);
     const publicUrl = new URL('/g/' + id, env.PUBLIC_ORIGIN).href;
-    if (svg) return response.svg(publicUrl);
+    if (svg) return response.svg(publicUrl, svg.includes('invader') ? 'invader' : 'standard');
     const gift = card.gift && await decryptGift(card.gift, id, env.GIFT_KEY);
-    return response.html(card.label, adminCard(card, gift, publicUrl), 200, {}, {
+    const previews = { standard: qrSvg(publicUrl), invader: qrSvg(publicUrl, 'invader') };
+    return response.html(card.label, adminCard(card, gift, publicUrl, previews), 200, {}, {
       back: { href: '/admin', label: 'All cards' }, badge: statusBadge(card, Boolean(gift)),
     });
   }
