@@ -97,12 +97,14 @@ Run `npm test` with Node.js 24 or later to exercise the card lifecycle with loca
 
 The interface is one hand-written stylesheet ([src/styles.js](src/styles.js)) with no external fonts, scripts or CDN, so it works with the strict Content-Security-Policy. It follows the visitor's light or dark setting and works on phones first.
 
-Three optional Worker variables change the look without editing code. Set them as plain variables (not secrets) in `wrangler.jsonc`, or as build variables with the Git integration:
+**Change the accent color from the admin.** Open **Settings** in the admin top bar. Pick one of eight presets (applied at once) or any custom color. The page previews a custom color as you choose, and nothing changes for visitors until you save. A color saved there wins over `ACCENT_COLOR` below, and **Reset to default** removes it. Saved settings live in a small `settings` table that the Worker creates in your D1 database on first use, so there is nothing to migrate.
+
+Three optional Worker variables also change the look without editing code. Set them as plain variables (not secrets) in `wrangler.jsonc`, or as build variables with the Git integration:
 
 | Variable | Effect | Default |
 |---|---|---|
 | `SITE_NAME` | Name shown in the admin header (up to 40 characters) | `Tapgift` |
-| `ACCENT_COLOR` | Buttons, links and the gift card, as `#rrggbb`. Text color adjusts for contrast. | `#5b5bd6` |
+| `ACCENT_COLOR` | Buttons, links and the gift card, as `#rrggbb`. Text color adjusts for contrast. A color saved on the Settings page takes precedence. | `#5b5bd6` |
 | `RECIPIENT_TITLE` | Headline on the recipient page (up to 80 characters) | `You have a gift` |
 
 For deeper changes, edit the tokens at the top of `src/styles.js`. The recipient page never shows the site name.

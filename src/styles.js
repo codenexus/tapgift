@@ -1,11 +1,19 @@
 // One stylesheet for every page. The Content-Security-Policy allows only a nonce'd <style>,
 // so there are no external fonts, no inline style attributes and no CDN: system fonts and plain CSS.
 // Change the look by editing the tokens in :root, or set ACCENT_COLOR (see README).
+// One-click accent presets on the Settings page. Each is dark enough to read as link text on a light page.
+export const presetColors = [
+  ['Indigo', '#5b5bd6'], ['Blue', '#2563eb'], ['Teal', '#0f766e'], ['Green', '#15803d'],
+  ['Orange', '#c2410c'], ['Rose', '#be123c'], ['Purple', '#7e22ce'], ['Slate', '#475569'],
+];
+
 export const styles = `
 /* Tokens */
 :root{
   color-scheme:light dark;
-  --accent:#5b5bd6;--accent-ink:#fff;
+  --accent:#5b5bd6;--accent-ink:#fff;--accent-end:#323276;
+  /* The accent nudged toward black (light mode) or white (dark mode), for text, icons and focus rings. */
+  --accent-text:color-mix(in srgb,var(--accent) 75%,#000);
   --bg:#f6f5f2;--surface:#fff;--surface-2:#f0eee9;--text:#1d1c1a;--muted:#67645d;--border:#dcd9d1;
   --danger:#b42318;--danger-bg:#fef3f2;--ok:#067647;--ok-bg:#ecfdf3;--warn:#b54708;--warn-bg:#fffaeb;
   --radius:14px;--radius-sm:9px;
@@ -17,6 +25,7 @@ export const styles = `
   --bg:#131312;--surface:#1d1c1a;--surface-2:#272624;--text:#f1efea;--muted:#a5a199;--border:#3a3835;
   --danger:#f97066;--danger-bg:#2b1412;--ok:#47cd89;--ok-bg:#10231a;--warn:#fdb022;--warn-bg:#2a2010;
   --shadow:0 1px 2px rgb(0 0 0/.4);
+  --accent-text:color-mix(in srgb,var(--accent) 65%,#fff);
 }}
 
 /* Base */
@@ -28,11 +37,11 @@ h1,h2,h3{line-height:1.2;margin:0}
 h1{font-size:clamp(1.65rem,5vw,2.25rem);letter-spacing:-.025em;font-weight:750}
 h2{font-size:1.1rem;font-weight:700}
 p{margin:0 0 1rem}
-a{color:var(--accent);text-underline-offset:.18em}
+a{color:var(--accent-text);text-underline-offset:.18em}
 a:hover{text-decoration-thickness:2px}
 code{font-family:var(--mono);font-size:.95em;overflow-wrap:anywhere;user-select:all}
 img{max-width:100%}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:4px}
+:focus-visible{outline:3px solid var(--accent-text);outline-offset:2px;border-radius:4px}
 .muted{color:var(--muted)}
 .small{font-size:.875rem}
 
@@ -40,7 +49,11 @@ img{max-width:100%}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem clamp(16px,4vw,32px);
   background:var(--surface);border-bottom:1px solid var(--border)}
 .brand{display:inline-flex;align-items:center;gap:.55rem;font-weight:750;color:var(--text);text-decoration:none;letter-spacing:-.01em}
-.brand svg,.mark svg{width:1.5rem;height:1.5rem;color:var(--accent);flex:none}
+.brand svg,.mark svg{width:1.5rem;height:1.5rem;color:var(--accent-text);flex:none}
+.nav{display:flex;gap:.25rem}
+.nav a{padding:.4rem .75rem;border-radius:var(--radius-sm);color:var(--muted);font-weight:600;font-size:.9rem;text-decoration:none}
+.nav a:hover{background:var(--surface-2);color:var(--text)}
+.nav a[aria-current=page]{background:var(--surface-2);color:var(--text)}
 .pill{font-size:.75rem;font-weight:650;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .wrap{width:min(100%,44rem);margin:0 auto;padding:clamp(20px,5vw,40px) clamp(16px,4vw,24px) 56px;flex:1}
 .wrap.narrow{width:min(100%,30rem);display:flex;flex-direction:column;justify-content:center}
@@ -85,7 +98,7 @@ input,textarea{display:block;width:100%;font:inherit;color:var(--text);backgroun
 textarea{resize:vertical}
 input::placeholder,textarea::placeholder{color:color-mix(in srgb,var(--muted) 70%,transparent)}
 input:hover,textarea:hover{border-color:color-mix(in srgb,var(--muted) 55%,var(--border))}
-input:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:0;border-color:var(--accent)}
+input:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:0;border-color:var(--accent-text)}
 input[type=file]{padding:.45rem;min-height:0}
 .check{display:flex;align-items:center;gap:.55rem;font-weight:500}
 .check input{width:1.1rem;height:1.1rem;min-height:0;margin:0}
@@ -116,13 +129,26 @@ input[type=file]{padding:.45rem;min-height:0}
 .qr-frame{width:100%;max-width:13rem;padding:.6rem;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm)}
 .qr-frame svg{display:block;width:100%;height:auto}
 
+/* Settings */
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(7rem,1fr));gap:.6rem}
+.swatch{justify-content:flex-start;background:var(--surface);color:var(--text);border-color:var(--border);font-size:.9rem}
+.swatch::before{content:"";width:1.15rem;height:1.15rem;border-radius:50%;flex:none;background:var(--dot);box-shadow:inset 0 0 0 1px rgb(0 0 0/.15)}
+.swatch:hover{background:var(--surface-2);filter:none}
+.swatch[aria-pressed=true]{border-color:var(--accent-text);box-shadow:0 0 0 2px var(--accent-text)}
+${presetColors.map(([, hex], index) => `.sw-${index}{--dot:${hex}}`).join('')}
+.color-row{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end}
+.color-row input[type=color]{width:3.25rem;flex:none;padding:.2rem;cursor:pointer}
+.color-row .field{flex:1 1 9rem;margin:0}
+.reset{margin-top:1rem}
+
 /* Alerts */
+.alert-ok{background:var(--ok-bg)!important;color:var(--ok)!important;border-color:color-mix(in srgb,var(--ok) 40%,transparent)!important}
 .alert{padding:.85rem 1rem;border-radius:var(--radius-sm);border:1px solid color-mix(in srgb,var(--danger) 40%,transparent);
   background:var(--danger-bg);color:var(--danger);font-weight:550;margin-bottom:1rem}
 
 /* Recipient gift */
 .ticket{overflow:hidden;border-radius:var(--radius);color:var(--accent-ink);text-align:center;
-  background:linear-gradient(145deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#000));box-shadow:var(--shadow)}
+  background:linear-gradient(145deg,var(--accent),var(--accent-end));box-shadow:var(--shadow)}
 .ticket img{display:block;width:100%;max-height:15rem;object-fit:cover}
 .ticket-body{padding:1.5rem 1.25rem 1.6rem}
 .ticket-retailer{margin:0 0 .15rem;font-size:.85rem;font-weight:650;letter-spacing:.09em;text-transform:uppercase;opacity:.85}

@@ -1,4 +1,4 @@
-import { styles } from './styles.js';
+import { presetColors, styles } from './styles.js';
 
 export function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({
@@ -19,12 +19,24 @@ function inkFor(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#14130f' : '#ffffff';
 }
 
-// Optional settings, all plain Worker variables: SITE_NAME, ACCENT_COLOR (#rrggbb), RECIPIENT_TITLE.
-export function themeFrom(env = {}) {
-  const accent = /^#[0-9a-f]{6}$/i.test(env.ACCENT_COLOR ?? '') ? env.ACCENT_COLOR.toLowerCase() : defaultAccent;
+const isColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+const channels = hex => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16));
+const mixWith = (hex, target, share) => '#' + channels(hex)
+  .map((value, index) => Math.round(value * share + target[index] * (1 - share)).toString(16).padStart(2, '0')).join('');
+
+// Optional settings. SITE_NAME, ACCENT_COLOR (#rrggbb) and RECIPIENT_TITLE are plain Worker variables; an accent
+// color saved on the admin Settings page (`settings.accent`) takes precedence over ACCENT_COLOR.
+export function themeFrom(env = {}, settings = {}) {
+  const saved = isColor(settings.accent) ? settings.accent.toLowerCase() : '';
+  const configured = isColor(env.ACCENT_COLOR) ? env.ACCENT_COLOR.toLowerCase() : '';
+  const accent = saved || configured || defaultAccent;
+  const ink = inkFor(accent);
   return {
     accent,
-    ink: inkFor(accent),
+    ink,
+    // The gift card fades to a darker shade under white text and a lighter one under dark text.
+    accentEnd: ink === '#ffffff' ? mixWith(accent, [0, 0, 0], 0.55) : mixWith(accent, [255, 255, 255], 0.6),
+    accentSource: saved ? 'saved' : configured ? 'environment' : 'default',
     siteName: cleanText(env.SITE_NAME, 40) || 'Tapgift',
     recipientTitle: cleanText(env.RECIPIENT_TITLE, 80) || 'You have a gift',
   };
@@ -49,6 +61,30 @@ const copyScript = `
   }
 `;
 
+// Live preview on the Settings page: updates the page's color variables as you pick, before anything is saved.
+const accentScript = `
+  const picker = document.getElementById('picker');
+  const text = document.getElementById('accent');
+  const channels = hex => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16));
+  const mix = (hex, target, share) => '#' + channels(hex)
+    .map((value, index) => Math.round(value * share + target[index] * (1 - share)).toString(16).padStart(2, '0')).join('');
+  function ink(hex) {
+    const [r, g, b] = channels(hex).map(value => value / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#14130f' : '#ffffff';
+  }
+  function preview(hex) {
+    const root = document.documentElement.style;
+    const light = ink(hex) !== '#ffffff';
+    root.setProperty('--accent', hex);
+    root.setProperty('--accent-ink', ink(hex));
+    root.setProperty('--accent-end', light ? mix(hex, [255, 255, 255], 0.6) : mix(hex, [0, 0, 0], 0.55));
+  }
+  picker.addEventListener('input', () => { text.value = picker.value; preview(picker.value); });
+  text.addEventListener('input', () => {
+    if (/^#[0-9a-f]{6}$/i.test(text.value)) { picker.value = text.value.toLowerCase(); preview(text.value); }
+  });
+`;
+
 const confirmScript = `
   for (const form of document.querySelectorAll('form[data-confirm]')) {
     form.addEventListener('submit', event => {
@@ -58,20 +94,28 @@ const confirmScript = `
 `;
 
 // Wraps every response. `admin` pages get the top bar; recipient and error pages are a centered card.
-export function page({ title, body, nonce, theme = themeFrom(), admin = false, back, badge: titleBadge = '' }) {
+export function page({
+  title, body, nonce, theme = themeFrom(), admin = false, back, badge: titleBadge = '', nav = false, current = 'cards',
+}) {
   const t = escapeHtml(title);
-  const scripts = [body.includes('data-copy') && copyScript, body.includes('data-confirm') && confirmScript]
+  const scripts = [
+    body.includes('data-copy') && copyScript,
+    body.includes('data-confirm') && confirmScript,
+    body.includes('data-accent-form') && accentScript,
+  ]
     .filter(Boolean).join('\n');
   const shell = admin
     ? `<header class="topbar"><a class="brand" href="/admin">${giftIcon}<span>${escapeHtml(theme.siteName)}</span></a>
-<span class="pill">Admin</span></header>
+${nav ? `<nav class="nav" aria-label="Admin"><a href="/admin"${current === 'cards' ? ' aria-current="page"' : ''}>Cards</a>
+<a href="/admin/settings"${current === 'settings' ? ' aria-current="page"' : ''}>Settings</a></nav>`
+    : '<span class="pill">Admin</span>'}</header>
 <main class="wrap stack">${back ? `<p class="crumb"><a href="${escapeHtml(back.href)}">← ${escapeHtml(back.label)}</a></p>` : ''}
 <div class="page-head"><h1>${t}</h1>${titleBadge}</div>${body}</main>`
     : `<main class="wrap narrow public"><div class="mark">${giftIcon}</div><h1>${t}</h1>${body}</main>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${t}</title><style nonce="${nonce}">${styles}:root{--accent:${theme.accent};--accent-ink:${theme.ink}}</style>
+<title>${t}</title><style nonce="${nonce}">${styles}:root{--accent:${theme.accent};--accent-ink:${theme.ink};--accent-end:${theme.accentEnd}}</style>
 </head><body>${shell}
 ${scripts ? `<script nonce="${nonce}">${scripts}</script>` : ''}</body></html>`;
 }
@@ -181,4 +225,28 @@ export function adminCard(card, gift, publicUrl, previews = {}) {
     : ''}
         ${gift ? action('clear', 'Clear gift', 'btn-danger', 'Clear this gift? The saved details are removed and the card is deactivated.') : ''}
       </div></section>`;
+}
+
+export function settingsPage(theme, { saved = false } = {}) {
+  const source = {
+    saved: 'a color saved here', environment: 'the ACCENT_COLOR setting', default: 'the default',
+  }[theme.accentSource];
+  const swatches = presetColors.map(([name, hex], index) => `<button class="swatch sw-${index}" name="accent"
+    value="${hex}" aria-pressed="${theme.accent === hex}" title="${hex}">${name}</button>`).join('');
+  return `${saved ? '<div class="alert alert-ok" role="status">Saved.</div>' : ''}
+    <section class="card"><h2>Accent color</h2>
+      <p class="muted">Used for buttons, links and the gift card, on every page including the one recipients see.
+      Currently ${source}: <code>${theme.accent}</code>. Choose a preset to apply it straight away.</p>
+      <form method="post"><input type="hidden" name="action" value="save"><div class="swatches">${swatches}</div></form></section>
+    <section class="card" data-accent-form><h2>Custom color</h2>
+      <p class="muted">Pick any color. This page previews it as you choose, and nothing changes for visitors until you save.
+      Darker colors read best as link text.</p>
+      <form method="post" autocomplete="off"><input type="hidden" name="action" value="save">
+        <div class="color-row"><input type="color" id="picker" value="${theme.accent}" aria-label="Color picker">
+          <div class="field"><label for="accent">Hex color</label>
+            <input id="accent" name="accent" value="${theme.accent}" required maxlength="7" pattern="#[0-9a-fA-F]{6}"
+              placeholder="#5b5bd6" spellcheck="false"></div>
+          <button>Save color</button></div></form>
+      <form method="post" class="reset"><input type="hidden" name="action" value="reset">
+        <button class="btn-secondary btn-sm">Reset to default</button></form></section>`;
 }
