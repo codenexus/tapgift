@@ -6,7 +6,8 @@ const origin = URL.parse(env.PUBLIC_ORIGIN ?? '');
 const issuer = env.ACCESS_ISSUER ?? '';
 const audience = env.ACCESS_AUD ?? '';
 const databaseId = env.D1_DATABASE_ID ?? '';
-const passwordAuth = env.GAGCARD_ADMIN_AUTH === 'password';
+// GAGCARD_ADMIN_AUTH is the project's former name for this variable; keep honoring it so existing deployments keep building.
+const passwordAuth = (env.TAPGIFT_ADMIN_AUTH ?? env.GAGCARD_ADMIN_AUTH) === 'password';
 
 if (!origin || origin.protocol !== 'https:' || origin.origin !== env.PUBLIC_ORIGIN || origin.port) {
   throw new Error('Set PUBLIC_ORIGIN to the permanent HTTPS origin without a path.');
@@ -19,9 +20,12 @@ if (!passwordAuth && !/^[a-f0-9]{64}$/i.test(audience)) {
 }
 if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(databaseId)
   || databaseId === config.d1_databases[0].database_id) {
-  throw new Error('Set D1_DATABASE_ID to the Gagcard D1 database ID.');
+  throw new Error('Set D1_DATABASE_ID to the Tapgift D1 database ID.');
 }
 
+// Optional overrides so a deployment created under another name keeps its Worker and D1 names.
+if (env.WORKER_NAME) config.name = env.WORKER_NAME;
+if (env.D1_DATABASE_NAME) config.d1_databases[0].database_name = env.D1_DATABASE_NAME;
 config.routes[0].pattern = origin.hostname;
 config.vars = { PUBLIC_ORIGIN: origin.origin };
 if (!passwordAuth) {

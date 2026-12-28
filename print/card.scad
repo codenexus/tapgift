@@ -1,7 +1,7 @@
 // Export "white" and "black" separately, then load them together as one
 // multi-part object in Bambu Studio. Assign white and black filaments.
 part = "preview"; // [preview,white,black]
-qr_file = "gagcard-qr.svg";
+qr_file = "tapgift-qr.svg";
 width = 85.60;
 height = 53.98;
 thickness = 0.76;
