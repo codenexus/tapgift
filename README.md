@@ -34,7 +34,7 @@ You need a Cloudflare account, a domain in that account, and your own GitHub cop
 4. **Add two secrets.** In the Worker's runtime settings, add these as **secrets** (not plain variables):
    - `GIFT_KEY`: a 32-byte base64 key from `openssl rand -base64 32`. Keep a copy in your password manager. Losing it makes saved gifts unreadable.
    - `ADMIN_PASSWORD`: a random value from `openssl rand -hex 32`. Keep a copy too.
-5. **Check it.** Open `/admin` on your hostname. The browser asks for the username `admin` and your password over HTTPS. Create a card, load a dummy gift, activate it and scan the QR code on your phone before using a real gift.
+5. **Check it.** Open `/admin` on your hostname. You get a sign-in page: username `admin` and your `ADMIN_PASSWORD`. You stay signed in for 7 days on that browser, and the sign-out button in the top bar ends the session. Create a card, load a dummy gift, activate it and scan the QR code on your phone before using a real gift.
 6. **Tidy up.** Bypass custom Cloudflare cache rules for the gift hostname and exclude it from analytics exports or request logs that collect full URLs. The app sets no-store headers and uses no analytics.
 
 After setup, change anything by opening a pull request and merging it to `main`. Cloudflare builds and deploys it.
@@ -98,6 +98,8 @@ Run `npm test` with Node.js 24 or later to exercise the card lifecycle with loca
 The interface is one hand-written stylesheet ([src/styles.js](src/styles.js)) with no external fonts, scripts or CDN, so it works with the strict Content-Security-Policy. It follows the visitor's light or dark setting and works on phones first.
 
 **Change the accent color from the admin.** Open **Settings** in the admin top bar. Pick one of eight presets (applied at once) or any custom color. The page previews a custom color as you choose, and nothing changes for visitors until you save. A color saved there wins over `ACCENT_COLOR` below, and **Reset to default** removes it. Saved settings live in a small `settings` table that the Worker creates in your D1 database on first use, so there is nothing to migrate.
+
+**Install it as an app.** The admin is a web app: on a phone, use your browser's **Add to Home Screen** (or **Install** in Chrome and Edge on a computer) and it opens in its own window with no browser bar. The icon is a fixed gift glyph on indigo, and the app name follows `SITE_NAME`. It needs the network (nothing is cached offline), and recipient pages are never offered for installation.
 
 **Light and dark.** Every page starts on the visitor's system setting. A small sun/moon button (top right) switches to the opposite with one click, and that choice is remembered in the browser even if the system setting changes later. Without JavaScript the button is hidden and the page keeps following the system. Admin **Settings** is the cog icon in the top bar.
 

@@ -127,7 +127,7 @@ test('an authorized admin can reuse a card without changing its QR', async t => 
   assert.equal(await (await admin(path + '/qr.svg')).text(), svg);
 });
 
-test('password mode challenges unauthenticated admin requests and requires the full credential', async () => {
+test('password mode sends people to the sign-in page, challenges bad Basic credentials and requires the full credential', async () => {
   const origin = 'https://gift.example.test';
   const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
   const env = {
@@ -138,11 +138,16 @@ test('password mode challenges unauthenticated admin requests and requires the f
   const admin = authorization => worker.fetch(new Request(origin + '/admin', {
     headers: authorization ? { Authorization: authorization } : {},
   }), env);
-  const challenge = await admin();
+  // People without credentials are sent to the sign-in page (no browser password prompt).
+  const visit = await admin();
+  assert.equal(visit.status, 303);
+  assert.equal(visit.headers.get('Location'), '/admin/login');
+  assert.equal(visit.headers.get('WWW-Authenticate'), null);
+  assert.match(visit.headers.get('Cache-Control'), /no-store/);
+  // Scripts that send wrong HTTP Basic credentials still get a challenge.
+  const challenge = await admin('Basic ' + btoa('admin:' + password + 'x'));
   assert.equal(challenge.status, 401);
   assert.match(challenge.headers.get('WWW-Authenticate'), /^Basic /);
-  assert.match(challenge.headers.get('Cache-Control'), /no-store/);
-  assert.equal((await admin('Basic ' + btoa('admin:' + password + 'x'))).status, 401);
   assert.equal((await admin('Basic ' + btoa('visitor:' + password))).status, 401);
   assert.equal((await admin('Basic ' + btoa('admin:' + password))).status, 200);
 });
@@ -173,8 +178,8 @@ test('password mode throttles repeated wrong passwords per client and resets on 
     headers: { 'CF-Connecting-IP': ip, ...(secret === undefined ? {} : { Authorization: 'Basic ' + btoa('admin:' + secret) }) },
   }), env);
 
-  // Requests without credentials are the browser's first visit and never count.
-  for (let index = 0; index < maxFailures + 3; index++) assert.equal((await attempt(undefined, '198.51.100.1')).status, 401);
+  // Requests without credentials are just a visit to the sign-in page and never count.
+  for (let index = 0; index < maxFailures + 3; index++) assert.equal((await attempt(undefined, '198.51.100.1')).status, 303);
   assert.equal((await attempt(password, '198.51.100.1')).status, 200);
 
   // A success clears earlier failures, so the counter starts over.
@@ -228,8 +233,10 @@ test('admin paths with a trailing slash redirect to the canonical page', async t
     assert.equal(response.headers.get('Location'), to);
   }
   assert.equal((await get('/admin')).status, 200);
-  // Redirects are only for signed-in admins; everyone else still gets the sign-in challenge.
-  assert.equal((await get('/admin/', null)).status, 401);
+  // Redirects are only for signed-in admins; everyone else goes to sign in (or gets the challenge for wrong Basic credentials).
+  const anonymous = await get('/admin/', null);
+  assert.equal(anonymous.status, 303);
+  assert.equal(anonymous.headers.get('Location'), '/admin/login');
   assert.equal((await get('/admin/', 'wrong')).status, 401);
 });
 
@@ -276,7 +283,7 @@ test('the admin card page previews both QR styles inline and offers both downloa
   assert.match(card, new RegExp(`href="${path}/qr\\.svg"`));
   assert.match(card, new RegExp(`href="${path}/qr-invader\\.svg"`));
   assert.doesNotMatch(card, /<img[^>]+qr/, 'previews are inline, because the policy only allows data: images');
-  assert.match((await call(path)).headers.get('Content-Security-Policy'), /img-src data:;/);
+  assert.match((await call(path)).headers.get('Content-Security-Policy'), /img-src 'self' data:; manifest-src 'self';/);
 
   const plain = await call(path + '/qr.svg');
   const invader = await call(path + '/qr-invader.svg');
@@ -285,7 +292,7 @@ test('the admin card page previews both QR styles inline and offers both downloa
   assert.match(plain.headers.get('Content-Disposition'), /filename="tapgift-qr\.svg"/);
   assert.match(invader.headers.get('Content-Disposition'), /filename="tapgift-qr-invader\.svg"/);
   assert.notEqual(await plain.text(), await invader.text());
-  assert.equal((await call(path + '/qr-invader.svg', {}, false)).status, 401, 'downloads need sign-in');
+  assert.equal((await call(path + '/qr-invader.svg', {}, false)).status, 303, 'downloads need sign-in');
 });
 
 test('the admin can change the accent color, and it applies to every page', async t => {
@@ -305,7 +312,7 @@ test('the admin can change the accent color, and it applies to every page', asyn
   const publicPage = async () => (await call('/g/AAAAAAAAAAAAAAAAAAAAAA', { signedIn: false })).text();
 
   // Signed-out visitors cannot see or change settings.
-  assert.equal((await call('/admin/settings', { signedIn: false })).status, 401);
+  assert.equal((await call('/admin/settings', { signedIn: false })).status, 303);
   assert.equal((await call('/admin/settings', { signedIn: false, form: { action: 'save', accent: '#0a7d5a' } })).status, 401);
 
   const first = await (await call('/admin/settings')).text();
@@ -489,7 +496,7 @@ test('theme previews are admin-only, use sample data and never touch real gifts'
     method, headers: signedIn ? { Authorization: 'Basic ' + btoa('admin:' + password) } : {},
   }), env);
 
-  assert.equal((await get('/admin/preview/christmas', { signedIn: false })).status, 401);
+  assert.equal((await get('/admin/preview/christmas', { signedIn: false })).status, 303);
   assert.equal((await get('/admin/preview/nope')).status, 404);
   assert.equal((await get('/admin/preview/christmas', { method: 'POST' })).status, 405);
   const page = await (await get('/admin/preview/christmas')).text();
@@ -512,4 +519,174 @@ test('every page has a theme toggle that follows the system until clicked, with 
     assert.doesNotMatch(html, /<script(?![^>]*nonce="N")/, 'every script carries the nonce');
   }
   assert.match(page({ title: 'T', body: '', nonce: 'N', admin: true, nav: true }), /class="icon-link" href="\/admin\/settings"/);
+});
+
+test('the sign-in form sets a signed session cookie, throttles guesses and signs out', async t => {
+  const { createSession, verifySession, sessionSeconds } = await import('../src/security.js');
+  const origin = 'https://gift.example.test';
+  const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  database.exec(readFileSync(new URL('../migrations/0001_cards.sql', import.meta.url), 'utf8'));
+  const env = { PUBLIC_ORIGIN: origin, ADMIN_PASSWORD: password, DB: d1(database) };
+  const send = (path, { form, cookie, method, headers = {}, ip = '203.0.113.7' } = {}) => worker.fetch(new Request(origin + path, {
+    redirect: 'manual', method: method || (form ? 'POST' : 'GET'),
+    headers: {
+      'CF-Connecting-IP': ip, ...(cookie ? { Cookie: cookie } : {}),
+      ...(form ? { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' } : {}), ...headers,
+    },
+    body: form ? new URLSearchParams(form) : undefined,
+  }), env);
+  const login = (secret, extra = {}) => send('/admin/login', { form: { username: 'admin', password: secret }, ...extra });
+  const cookieOf = response => response.headers.get('Set-Cookie').split(';')[0];
+
+  // The sign-in page is a normal page with a form: no browser password prompt, password managers can fill it.
+  const page = await send('/admin/login');
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('WWW-Authenticate'), null);
+  assert.match(page.headers.get('Content-Security-Policy'), /form-action 'self'/);
+  const html = await page.text();
+  assert.match(html, /<form method="post" action="\/admin\/login"/);
+  assert.match(html, /autocomplete="username"/);
+  assert.match(html, /type="password" autocomplete="current-password"/);
+  assert.doesNotMatch(html, /\sstyle="/);
+
+  // A wrong password is refused with the same message as a wrong username, and counts toward the throttle.
+  const wrong = await login('nope');
+  assert.equal(wrong.status, 401);
+  assert.equal(wrong.headers.get('Set-Cookie'), null);
+  assert.match(await wrong.text(), /That username or password is not right/);
+  const badUser = await send('/admin/login', { form: { username: 'root', password } });
+  assert.equal(badUser.status, 401);
+  assert.equal(badUser.headers.get('Set-Cookie'), null);
+  assert.equal(database.prepare('SELECT failures FROM auth_failures').get().failures, 2);
+
+  // Sign-in needs a same-origin POST.
+  assert.equal((await send('/admin/login', { form: { username: 'admin', password }, headers: { Origin: 'https://evil.example' } })).status, 403);
+  assert.equal((await worker.fetch(new Request(origin + '/admin/login', { method: 'POST', body: new URLSearchParams({ username: 'admin', password }) }), env)).status, 403);
+
+  // Success: a hardened session cookie, a redirect to the admin, and the failure counter is cleared.
+  const ok = await login(password);
+  assert.equal(ok.status, 303);
+  assert.equal(ok.headers.get('Location'), '/admin');
+  const header = ok.headers.get('Set-Cookie');
+  assert.match(header, /^__Host-tapgift-session=v1\.\d+\.[\w-]{43};/);
+  for (const flag of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/', `Max-Age=${sessionSeconds}`]) assert.ok(header.includes(flag), flag);
+  assert.doesNotMatch(header, /Domain=/i);
+  assert.ok(!header.includes(password), 'the password is never in the cookie');
+  assert.equal(database.prepare('SELECT COUNT(*) AS n FROM auth_failures').get().n, 0);
+  const cookie = cookieOf(ok);
+
+  // The cookie opens the admin, shows a sign-out button, and works for changes (still behind the Origin check).
+  const home = await send('/admin', { cookie });
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /action="\/admin\/logout"/);
+  assert.equal((await send('/admin', { cookie, form: { label: 'Via cookie' } })).status, 303);
+  assert.equal((await send('/admin/login', { cookie })).headers.get('Location'), '/admin', 'already signed in');
+  const noOrigin = await worker.fetch(new Request(origin + '/admin', { method: 'POST', headers: { Cookie: cookie }, body: new URLSearchParams({ label: 'x' }) }), env);
+  assert.equal(noOrigin.status, 403);
+
+  // Forged, tampered, expired, far-future and wrong-password tokens are all refused.
+  const [, expires, signature] = cookie.split('=')[1].split('.');
+  const forged = [
+    `v1.${expires}.${signature.slice(0, -1)}${signature.endsWith('A') ? 'B' : 'A'}`,
+    `v1.${Number(expires) + 60}.${signature}`,
+    `v1.${expires}.${'A'.repeat(43)}`, 'v1.1.x', 'garbage', '',
+  ];
+  for (const token of forged) assert.equal((await send('/admin', { cookie: '__Host-tapgift-session=' + token })).status, 303, token);
+  const past = Date.now() - (sessionSeconds + 5) * 1000;
+  assert.equal(await verifySession(await createSession(password, past), password), false, 'expired');
+  assert.equal(await verifySession(await createSession(password, Date.now() + 30 * 86400_000), password), false, 'expiry too far ahead');
+  assert.equal(await verifySession(await createSession(password), password + 'x'), false, 'changing the password signs everyone out');
+  assert.equal(await verifySession(await createSession(password), password), true);
+  await assert.rejects(createSession('short'));
+
+  // Guessing is limited: after five misses even the right password is refused, but an existing session is not locked out.
+  for (let index = 0; index < maxFailures; index++) assert.equal((await login('wrong', { ip: '198.51.100.5' })).status, 401);
+  const locked = await login(password, { ip: '198.51.100.5' });
+  assert.equal(locked.status, 429);
+  assert.equal(locked.headers.get('Set-Cookie'), null);
+  assert.equal((await send('/admin', { cookie, ip: '198.51.100.5' })).status, 200);
+
+  // Scripts can still use HTTP Basic.
+  assert.equal((await send('/admin', { headers: { Authorization: 'Basic ' + btoa('admin:' + password) } })).status, 200);
+
+  // A stale page that posts without a session gets a clear message, not a lost redirect.
+  const expired = await send('/admin', { form: { label: 'x' } });
+  assert.equal(expired.status, 401);
+  assert.match(await expired.text(), /Sign in again/);
+
+  // Sign out clears the cookie; it needs a POST from the same origin.
+  assert.match((await send('/admin/logout')).headers.get('Location'), /\/admin\/login$/);
+  assert.equal((await send('/admin/logout')).headers.get('Set-Cookie'), null, 'GET cannot sign you out');
+  assert.equal((await send('/admin/logout', { form: {}, headers: { Origin: 'https://evil.example' } })).status, 403);
+  const out = await send('/admin/logout', { form: {}, cookie });
+  assert.equal(out.status, 303);
+  assert.equal(out.headers.get('Location'), '/admin/login');
+  assert.match(out.headers.get('Set-Cookie'), /^__Host-tapgift-session=; Max-Age=0;/);
+});
+
+test('sign-in form and sessions do not exist when Cloudflare Access is in charge', async () => {
+  const origin = 'https://gift.example.test';
+  const env = { PUBLIC_ORIGIN: origin, DB: { prepare: () => ({ all: async () => ({ results: [] }) }) } };
+  for (const path of ['/admin/login', '/admin/logout']) {
+    const response = await worker.fetch(new Request(origin + path), env);
+    assert.equal(response.status, 403, path);
+    assert.doesNotMatch(await response.text(), /type="password"/);
+  }
+  const cookie = '__Host-tapgift-session=v1.9999999999.' + 'A'.repeat(43);
+  assert.equal((await worker.fetch(new Request(origin + '/admin', { headers: { Cookie: cookie } }), env)).status, 403);
+});
+
+test('the admin can be installed as a web app: public manifest and icons, linked only from admin pages', async () => {
+  const origin = 'https://gift.example.test';
+  const password = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const env = { PUBLIC_ORIGIN: origin, ADMIN_PASSWORD: password, SITE_NAME: 'Gift Desk', DB: { prepare: () => ({ all: async () => ({ results: [] }), first: async () => null, bind() { return this; }, run: async () => ({}) }) } };
+  const get = (path, headers = {}) => worker.fetch(new Request(origin + path, { headers }), env);
+
+  // The manifest and icons need no sign-in (browsers fetch them without credentials) and hold nothing private.
+  const manifest = await get('/manifest.webmanifest');
+  assert.equal(manifest.status, 200);
+  assert.equal(manifest.headers.get('Content-Type'), 'application/manifest+json');
+  const data = await manifest.json();
+  assert.equal(data.name, 'Gift Desk');
+  assert.equal(data.display, 'standalone');
+  assert.equal(data.start_url, '/admin');
+  assert.ok(data.start_url.startsWith(data.scope));
+  assert.ok(data.icons.some(icon => icon.sizes === '192x192') && data.icons.some(icon => icon.sizes === '512x512'));
+  assert.ok(data.icons.some(icon => icon.purpose === 'maskable'));
+  assert.doesNotMatch(JSON.stringify(data), new RegExp(password));
+  for (const [path, size] of [['/icon-192.png', 192], ['/icon-512.png', 512], ['/apple-touch-icon.png', 180]]) {
+    const icon = await get(path);
+    assert.equal(icon.status, 200, path);
+    assert.equal(icon.headers.get('Content-Type'), 'image/png');
+    const bytes = new Uint8Array(await icon.arrayBuffer());
+    assert.equal(bytes.subarray(0, 8).toHex(), '89504e470d0a1a0a', 'a PNG');
+    const view = new DataView(bytes.buffer);
+    assert.deepEqual([view.getUint32(16), view.getUint32(20)], [size, size], path + ' is the right size');
+  }
+
+  // Admin and sign-in pages link the manifest; recipient pages do not offer installation but do get the tab icon.
+  const admin = await (await get('/admin', { Authorization: 'Basic ' + btoa('admin:' + password) })).text();
+  const login = await (await get('/admin/login')).text();
+  for (const html of [admin, login]) {
+    assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/);
+    assert.match(html, /rel="apple-touch-icon"/);
+    assert.match(html, /name="theme-color"/);
+  }
+  const recipient = await (await get('/g/' + 'A'.repeat(22))).text();
+  assert.doesNotMatch(recipient, /rel="manifest"/);
+  assert.match(recipient, /<link rel="icon" type="image\/png" href="\/icon-192\.png">/);
+
+  // Only GET reads these files, and unknown paths are still "unavailable".
+  assert.notEqual((await worker.fetch(new Request(origin + '/manifest.webmanifest', { method: 'POST' }), env)).status, 200);
+  assert.equal((await get('/icon-1.png')).status, 404);
+});
+
+test('the textured background is plain CSS: no network fetches, no inline styles, readable surfaces', async () => {
+  const { styles } = await import('../src/styles.js');
+  assert.match(styles, /body::before,body::after\{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none/);
+  const urls = [...styles.matchAll(/url\(([^)]*)\)/g)].map(match => match[1]);
+  assert.ok(urls.length > 0 && urls.every(value => /^"data:image\/svg\+xml,/.test(value)), 'only inline data: images');
+  assert.match(styles, /\.card\{background:var\(--surface\)/, 'cards stay solid so text never sits on the pattern');
 });

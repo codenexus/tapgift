@@ -63,6 +63,18 @@ const themeScript = `
 const cogLink = active => `<a class="icon-link" href="/admin/settings" aria-label="Settings" title="Settings"${active ? ' aria-current="page"' : ''}>
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>`;
 
+// Only the admin and sign-in pages offer installing as an app; recipient pages stay plain.
+const appHead = `<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f5f2">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131312">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">`;
+
+const signOutForm = `<form method="post" action="/admin/logout"><button class="icon-link" aria-label="Sign out" title="Sign out">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg></button></form>`;
+
 const themeButton = (extra = '') => `<button type="button" class="theme-toggle btn-secondary${extra}" data-theme-toggle hidden aria-label="Switch theme">
 <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
 <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>`;
@@ -119,6 +131,7 @@ const confirmScript = `
 // Wraps every response. `admin` pages get the top bar; recipient and error pages are a centered card.
 export function page({
   title, body, nonce, theme = themeFrom(), admin = false, back, badge: titleBadge = '', nav = false, current = 'cards',
+  signOut = false, login = false,
 }) {
   const t = escapeHtml(title);
   const scripts = [
@@ -128,19 +141,23 @@ export function page({
     body.includes('data-accent-form') && accentScript,
   ]
     .filter(Boolean).join('\n');
-  const shell = admin
+  const shell = login
+    ? `${themeButton(' public-toggle')}<main class="wrap narrow public login"><div class="mark">${giftIcon}</div>
+<h1>${escapeHtml(theme.siteName)}</h1><p class="lead">Sign in to manage your gift cards.</p>${body}</main>`
+    : admin
     ? `<header class="topbar"><a class="brand" href="/admin">${giftIcon}<span>${escapeHtml(theme.siteName)}</span></a>
 ${nav ? `<nav class="nav" aria-label="Admin"><a href="/admin"${current === 'cards' ? ' aria-current="page"' : ''}>Cards</a>
 </nav>`
     : '<span class="pill">Admin</span>'}
-<div class="top-actions">${nav ? cogLink(current === 'settings') : ''}${themeButton()}</div></header>
+<div class="top-actions">${nav ? cogLink(current === 'settings') : ''}${themeButton()}${signOut ? signOutForm : ''}</div></header>
 <main class="wrap stack">${back ? `<p class="crumb"><a href="${escapeHtml(back.href)}">← ${escapeHtml(back.label)}</a></p>` : ''}
 <div class="page-head"><h1>${t}</h1>${titleBadge}</div>${body}</main>`
     : `${themeButton(' public-toggle')}<main class="wrap narrow public"><div class="mark${theme.sprite ? ' mark-art' : ''}">${theme.sprite || giftIcon}</div><h1>${t}</h1>${body}</main>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<script nonce="${nonce}">${themeInit}</script>
+<link rel="icon" type="image/png" href="/icon-192.png">
+${admin || login ? appHead : ''}<script nonce="${nonce}">${themeInit}</script>
 <title>${t}</title><style nonce="${nonce}">${styles}:root{--accent:${theme.accent};--accent-ink:${theme.ink};--accent-end:${theme.accentEnd}}</style>
 </head><body>${shell}
 ${scripts ? `<script nonce="${nonce}">${scripts}</script>` : ''}</body></html>`;
@@ -307,4 +324,15 @@ export function previewPage(theme) {
     <button type="button" class="btn-block" disabled>Reveal gift</button>
     <p class="note-box">After the recipient taps the button:</p>
     ${recipientGift(sample, theme)}`;
+}
+
+export function loginPage({ error = '' } = {}) {
+  return `${error ? `<div class="alert" role="alert">${escapeHtml(error)}</div>` : ''}
+    <form method="post" action="/admin/login" class="card login-card">
+      <div class="field"><label for="username">Username</label>
+        <input id="username" name="username" value="admin" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+      <div class="field"><label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required autofocus></div>
+      <button class="btn-block">Sign in</button>
+    </form>`;
 }
