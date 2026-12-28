@@ -39,6 +39,34 @@ export function themeFrom(env = {}, settings = {}, occasionId = '') {
 
 const giftIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>`;
 
+// Runs in <head> before first paint so a saved choice never flashes the wrong theme. With no saved choice the page
+// follows the system setting; one click then switches to the opposite and the choice sticks, even if the system changes.
+const themeInit = `try{const t=localStorage.getItem('tapgift-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch{}`;
+
+const themeScript = `
+  const toggle = document.querySelector('[data-theme-toggle]');
+  if (toggle) {
+    const root = document.documentElement;
+    const dark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+    const label = () => { toggle.setAttribute('aria-label', dark() ? 'Switch to light theme' : 'Switch to dark theme'); };
+    toggle.hidden = false;
+    label();
+    toggle.addEventListener('click', () => {
+      const next = dark() ? 'light' : 'dark';
+      root.dataset.theme = next;
+      try { localStorage.setItem('tapgift-theme', next); } catch {}
+      label();
+    });
+  }
+`;
+
+const cogLink = active => `<a class="icon-link" href="/admin/settings" aria-label="Settings" title="Settings"${active ? ' aria-current="page"' : ''}>
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>`;
+
+const themeButton = (extra = '') => `<button type="button" class="theme-toggle btn-secondary${extra}" data-theme-toggle hidden aria-label="Switch theme">
+<svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+<svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>`;
+
 const copyScript = `
   for (const button of document.querySelectorAll('[data-copy]')) {
     button.addEventListener('click', async () => {
@@ -94,6 +122,7 @@ export function page({
 }) {
   const t = escapeHtml(title);
   const scripts = [
+    themeScript,
     body.includes('data-copy') && copyScript,
     body.includes('data-confirm') && confirmScript,
     body.includes('data-accent-form') && accentScript,
@@ -102,14 +131,16 @@ export function page({
   const shell = admin
     ? `<header class="topbar"><a class="brand" href="/admin">${giftIcon}<span>${escapeHtml(theme.siteName)}</span></a>
 ${nav ? `<nav class="nav" aria-label="Admin"><a href="/admin"${current === 'cards' ? ' aria-current="page"' : ''}>Cards</a>
-<a href="/admin/settings"${current === 'settings' ? ' aria-current="page"' : ''}>Settings</a></nav>`
-    : '<span class="pill">Admin</span>'}</header>
+</nav>`
+    : '<span class="pill">Admin</span>'}
+<div class="top-actions">${nav ? cogLink(current === 'settings') : ''}${themeButton()}</div></header>
 <main class="wrap stack">${back ? `<p class="crumb"><a href="${escapeHtml(back.href)}">← ${escapeHtml(back.label)}</a></p>` : ''}
 <div class="page-head"><h1>${t}</h1>${titleBadge}</div>${body}</main>`
-    : `<main class="wrap narrow public"><div class="mark${theme.sprite ? ' mark-art' : ''}">${theme.sprite || giftIcon}</div><h1>${t}</h1>${body}</main>`;
+    : `${themeButton(' public-toggle')}<main class="wrap narrow public"><div class="mark${theme.sprite ? ' mark-art' : ''}">${theme.sprite || giftIcon}</div><h1>${t}</h1>${body}</main>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<script nonce="${nonce}">${themeInit}</script>
 <title>${t}</title><style nonce="${nonce}">${styles}:root{--accent:${theme.accent};--accent-ink:${theme.ink};--accent-end:${theme.accentEnd}}</style>
 </head><body>${shell}
 ${scripts ? `<script nonce="${nonce}">${scripts}</script>` : ''}</body></html>`;

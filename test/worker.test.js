@@ -311,7 +311,7 @@ test('the admin can change the accent color, and it applies to every page', asyn
   const first = await (await call('/admin/settings')).text();
   assert.match(first, /Accent color/);
   assert.match(first, /the default: <code>#5b5bd6<\/code>/);
-  assert.match(first, /<a href="\/admin\/settings" aria-current="page">Settings<\/a>/);
+  assert.match(first, /<a class="icon-link" href="\/admin\/settings" aria-label="Settings" title="Settings" aria-current="page">/);
   assert.equal(first.match(/class="swatch sw-/g).length, 8);
   assert.match(await publicPage(), /--accent:#5b5bd6;/);
 
@@ -498,4 +498,18 @@ test('theme previews are admin-only, use sample data and never touch real gifts'
   assert.match(page, /SAMPLE-1234-5678/);
   assert.match(page, /--accent:#b91c1c;/);
   assert.doesNotMatch(page, /<form/, 'the preview button is inert');
+});
+
+test('every page has a theme toggle that follows the system until clicked, with no flash and no inline styles', async () => {
+  const { page, themeFrom } = await import('../src/pages.js');
+  for (const admin of [true, false]) {
+    const html = page({ title: 'T', body: '<p>x</p>', nonce: 'N', theme: themeFrom(), admin, nav: admin });
+    assert.match(html, /<script nonce="N">try\{const t=localStorage\.getItem\('tapgift-theme'\)/, 'saved choice applied in <head>');
+    assert.ok(html.indexOf("getItem('tapgift-theme')") < html.indexOf('<style'), 'before the stylesheet, so no flash');
+    assert.match(html, /<button type="button" class="theme-toggle[^"]*" data-theme-toggle hidden /, 'hidden until JavaScript runs');
+    assert.match(html, /setItem\('tapgift-theme', next\)/);
+    assert.doesNotMatch(html, /\sstyle="/);
+    assert.doesNotMatch(html, /<script(?![^>]*nonce="N")/, 'every script carries the nonce');
+  }
+  assert.match(page({ title: 'T', body: '', nonce: 'N', admin: true, nav: true }), /class="icon-link" href="\/admin\/settings"/);
 });
