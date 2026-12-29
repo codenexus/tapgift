@@ -7,3 +7,4 @@ wrangler.jsonc
 *.stl
 *.svg
 wrangler.build.jsonc
+wrangler.dev.jsonc
