@@ -71,3 +71,7 @@ Added the gift-box reveal (`src/giftbox.js`): the recipient prompt is now a gift
 ## 2026-12-28
 
 Rewrote the README as a complete install guide: how it works, what you need, a Git-connected install and a manual install (both password-first, with the manual path's order fixed to deploy and then set secrets), the Access variant, a configuration reference for every variable and secret, a local-development recipe, operations (updating, password change and recovery, backup with `wrangler d1 export`, the encryption key, removal) and a troubleshooting table. The local-development recipe is new and was followed verbatim in a fresh clone: it needs a git-ignored `wrangler.dev.jsonc` (no `routes`, `PUBLIC_ORIGIN=https://localhost:8787`) and a git-ignored `.dev.vars`, because the Worker only answers on HTTPS for the exact `PUBLIC_ORIGIN`; migration, sign-in and admin all worked. Screenshots regenerated from the real app with dummy data (sign-in page, gift box mid-burst, revealed gift, admin list, card page, settings) as JPEG, since the grain makes PNGs several times larger; old PNGs removed. Not verified: the Cloudflare dashboard click paths (labels change), and the manual install end to end (no deploy was made).
+
+## 2026-12-28
+
+Added `.github/FUNDING.yml` (shows the GitHub Sponsor button, pointing at the maintainer's personal Sponsors listing) and a short Support section in the README. The listing was approved and confirmed through the API before linking. No donation link in the app itself: recipient pages stay free of anything but the gift.

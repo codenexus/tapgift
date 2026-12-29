@@ -220,6 +220,10 @@ For deeper changes, edit the tokens at the top of `src/styles.js`. The recipient
 | QR codes point at the wrong address | `PUBLIC_ORIGIN` was different when you downloaded them. Fix it, then download the SVG again |
 | The reveal animation does not play | The visitor has "reduce motion" on, or JavaScript is off. The gift still reveals, just without the animation |
 
+## Support
+
+Tapgift is free and MIT-licensed, and it will stay that way. If it is useful to you and you would like to help keep it maintained, you can [sponsor the maintainer on GitHub](https://github.com/sponsors/cringerjs). Bug reports, ideas and pull requests are just as welcome.
+
 ## Security and contributing
 
 Tapgift stores gift codes, so read [SECURITY.md](SECURITY.md) for what it protects, its known limits and how to report a vulnerability privately. Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
