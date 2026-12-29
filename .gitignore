@@ -8,3 +8,4 @@ wrangler.jsonc
 *.svg
 wrangler.build.jsonc
 wrangler.dev.jsonc
+package-lock.json
