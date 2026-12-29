@@ -75,3 +75,7 @@ Rewrote the README as a complete install guide: how it works, what you need, a G
 ## 2026-12-28
 
 Added `.github/FUNDING.yml` (shows the GitHub Sponsor button, pointing at the maintainer's personal Sponsors listing) and a short Support section in the README. The listing was approved and confirmed through the API before linking. No donation link in the app itself: recipient pages stay free of anything but the gift.
+
+## 2026-12-29
+
+Added `AGENTS.md`, the single instruction file for agents (start-here reading order, the security invariants, secrets rules, the git and release rules, and that merging to `main` redeploys production). It points at `CONTRIBUTING.md` for project rules instead of repeating them, and mentions the maintainer's private estate by name only, with no account details, since this repo is public. While writing it I found the invariant "a GET never reveals a gift" had no test, so added an assertion to the occasion-theme test and proved it with a mutation (GET decrypts and shows the gift: suite fails; restored: 19 pass). Also: the stray `package-lock.json` was a byproduct of the initial `npm install` and is now git-ignored (#18).

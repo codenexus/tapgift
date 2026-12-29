@@ -441,6 +441,7 @@ test('a card’s occasion theme saves on its own, shows only while the card is a
   // Active: the themed prompt before the reveal, then the themed gift.
   const prompt = await (await call('/g/' + idA, { signedIn: false })).text();
   assert.match(prompt, /Merry Christmas!/);
+  assert.doesNotMatch(prompt, /CODE-A|redeem/i, 'a GET of an active card never contains the gift');
   assert.match(prompt, /--accent:#b91c1c;/);
   assert.match(prompt, /<span class="gb-prize"><svg viewBox="0 0 11 11"/, 'the occasion pixel art rises out of the box');
   assert.doesNotMatch(prompt, /class="mark/, 'the box replaces the header icon on the prompt page');
